@@ -1,5 +1,5 @@
 param(
-    [string]$CleanroomVersion = "0.6.13-alpha",
+    [string]$CleanroomVersion = "0.7.16-alpha",
     [Parameter(Mandatory = $true)][string]$OutputJar
 )
 
@@ -15,7 +15,7 @@ $classesDir = Join-Path $buildRoot "classes"
 $libraryDir = Join-Path (Get-ConfigPath "GameDir") "libraries"
 $devDir = Join-Path (Get-ConfigPath "CacheDir") "cleanroom\$CleanroomVersion"
 
-$javaHome = Resolve-JavaHome
+$javaHome = Resolve-JavaHome -MajorVersion 25
 $javac = Join-Path $javaHome "bin\javac.exe"
 $jar = Join-Path $javaHome "bin\jar.exe"
 

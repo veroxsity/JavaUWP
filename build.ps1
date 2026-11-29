@@ -431,8 +431,30 @@ Write-Host "=== Building GLFW CoreWindow shim ==="
 & (Join-Path $root "glfw_shim\build_glfw.ps1") -OutputDir $glfwBuildDir -MouseSupportLib $mouseSupportLib -MouseSupportInclude (Join-Path $root "mouse_support")
 if (-not (Test-Path $shimDll)) { throw "GLFW shim DLL missing after build: $shimDll" }
 
-$mcVersionForSdl3 = [version]("$($ProjectConfig.MinecraftVersion).0")
-$buildSdl3ForTarget = $BuildSDL3 -or ($mcVersionForSdl3 -ge [version]"26.3.0")
+# SDL3 is required by Minecraft 26.3+. This launcher ships a multi-version
+# catalog, so decide from every supported catalog entry, not only the build's
+# default MC_VERSION (which may still be 1.21.11).
+$catalogRequiresSdl3 = $false
+$versionCatalogPath = Join-Path $root $ProjectConfig.VersionCatalog
+if (Test-Path $versionCatalogPath) {
+    foreach ($entry in (Import-Csv $versionCatalogPath -Delimiter "`t")) {
+        if ([string]$entry.minecraftVersion -match '^\s*(\d+)\.(\d+)') {
+            $major = [int]$Matches[1]
+            $minor = [int]$Matches[2]
+            if ($major -gt 26 -or ($major -eq 26 -and $minor -ge 3)) {
+                $catalogRequiresSdl3 = $true
+                break
+            }
+        }
+    }
+}
+$selectedVersionRequiresSdl3 = $false
+if ([string]$ProjectConfig.MinecraftVersion -match '^\s*(\d+)\.(\d+)') {
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    $selectedVersionRequiresSdl3 = ($major -gt 26 -or ($major -eq 26 -and $minor -ge 3))
+}
+$buildSdl3ForTarget = $BuildSDL3 -or $catalogRequiresSdl3 -or $selectedVersionRequiresSdl3
 if ($buildSdl3ForTarget) {
     Write-Host "=== Building SDL3 UWP WinRT runtime (required for Minecraft 26.3+) ==="
     $sdl3BuildScript = Join-Path $root "sdl3_uwp\build_sdl3.ps1"

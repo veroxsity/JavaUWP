@@ -1,6 +1,6 @@
 param(
     [string]$MinecraftVersion = "1.12.2",
-    [string]$CleanroomVersion = "0.6.13-alpha",
+    [string]$CleanroomVersion = "0.7.16-alpha",
     [string]$OutputDir
 )
 
@@ -22,7 +22,7 @@ $gameDir = Get-ConfigPath "GameDir"
 $libraryDir = Join-Path $gameDir "libraries"
 $devDir = Join-Path (Get-ConfigPath "CacheDir") "cleanroom\$CleanroomVersion"
 
-$javaHome = Resolve-JavaHome
+$javaHome = Resolve-JavaHome -MajorVersion 25
 $java = Join-Path $javaHome "bin\java.exe"
 $javac = Join-Path $javaHome "bin\javac.exe"
 $jar = Join-Path $javaHome "bin\jar.exe"

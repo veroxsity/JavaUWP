@@ -438,6 +438,10 @@ $catalogRequiresSdl3 = $false
 $versionCatalogPath = Join-Path $root $ProjectConfig.VersionCatalog
 if (Test-Path $versionCatalogPath) {
     foreach ($entry in (Import-Csv $versionCatalogPath -Delimiter "`t")) {
+        if ([string]$entry.loader -eq "cleanroom") {
+            $catalogRequiresSdl3 = $true
+            break
+        }
         if ([string]$entry.minecraftVersion -match '^\s*(\d+)\.(\d+)') {
             $major = [int]$Matches[1]
             $minor = [int]$Matches[2]

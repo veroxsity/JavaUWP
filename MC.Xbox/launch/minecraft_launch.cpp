@@ -963,7 +963,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const std::wstring packagedNativesDir = packageDir + L"\\natives";
     // Minecraft 26.3+ requires SDL3 alongside LWJGL/GLFW. Do not select a
     // native directory that has the older pair but is missing SDL3.dll.
-    const bool requiresSdl3 = CompareVersionNumbers(w2a(minecraftVersion), "26.3") >= 0;
+    const bool requiresSdl3 = loaderId == LoaderId::Cleanroom || CompareVersionNumbers(w2a(minecraftVersion), "26.3") >= 0;
     const bool suppliedNativesReady =
         GetFileAttributesW((nativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
         GetFileAttributesW((nativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&

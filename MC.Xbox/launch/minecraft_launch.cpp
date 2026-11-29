@@ -981,9 +981,10 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         if (GetFileAttributesW(sdl3Path.c_str()) == INVALID_FILE_ATTRIBUTES) {
             WriteLogF(L"ERROR: Minecraft %s requires SDL3.dll, but it is missing from selected LWJGL native directory: %s",
                 minecraftVersion.c_str(), lwjglNativeDir.c_str());
-        } else {
-            WriteLogF(L"SDL3 native runtime found: %s", sdl3Path.c_str());
+            WriteLog(L"Launch aborted before JVM startup: SDL3 native runtime is required for Minecraft 26.3+.");
+            return false;
         }
+        WriteLogF(L"SDL3 native runtime found: %s", sdl3Path.c_str());
     }
     const std::wstring logConfigPath = exeDir + L"\\game\\log_configs\\client-uwp.xml";
     const std::wstring fabricLogPath = gameDir + L"\\logs\\fabric-loader.log";
@@ -1174,6 +1175,14 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(nativesDir)));
     vmOptionStorage.push_back("-Djava.library.path=" + w2a(fwd(lwjglNativeDir)));
     vmOptionStorage.push_back("-Dorg.lwjgl.librarypath=" + w2a(fwd(lwjglNativeDir)));
+    if (requiresSdl3) {
+        const std::wstring sdl3Dll = lwjglNativeDir + L"\\SDL3.dll";
+        // LWJGL 3 reads this property to override the SDL shared-library path.
+        // Use the absolute packaged native path because UWP does not provide
+        // the normal desktop DLL search behavior for arbitrary working dirs.
+        vmOptionStorage.push_back("-Dorg.lwjgl.sdl.libname=" + w2a(fwd(sdl3Dll)));
+        WriteLogF(L"LWJGL SDL3 library forced: %s", sdl3Dll.c_str());
+    }
     if (VerboseLoggingEnabled()) {
         vmOptionStorage.push_back("-Dorg.lwjgl.util.Debug=true");
         vmOptionStorage.push_back("-Dorg.lwjgl.util.DebugLoader=true");

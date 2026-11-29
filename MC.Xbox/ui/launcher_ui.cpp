@@ -770,15 +770,13 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
                 state.settingsNote = Tr(L"The update setting could not be saved.");
             }
         } else if (pressed == 4) {
-            const bool turnOn = !state.settingsVulkanOn;
-            if (WriteVulkanGraphicsBackend(turnOn)) {
-                state.settingsVulkanOn = turnOn;
-                state.settingsNote = turnOn
-                    ? Tr(L"Vulkan selected. Minecraft still needs a Vulkan renderer/mod.")
-                    : Tr(L"OpenGL selected as the default graphics backend.");
-            } else {
-                state.settingsNote = Tr(L"The graphics backend setting could not be saved.");
-            }
+            // The current GLFW UWP shim is EGL/OpenGL-only:
+            // glfwVulkanSupported() returns false and no CoreWindow Vulkan
+            // surface/extensions are implemented. Do not persist a Vulkan
+            // selection that Minecraft cannot use.
+            state.settingsVulkanOn = false;
+            WriteVulkanGraphicsBackend(false);
+            state.settingsNote = Tr(L"Vulkan GLFW is not available in this UWP build. OpenGL (Mesa3D) remains active.");
         } else if (pressed == 5) {
             const std::vector<i18n::Language> languages = i18n::Languages();
             size_t next = 0;

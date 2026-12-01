@@ -24,7 +24,7 @@ The optional step builds `SDL3.dll` and copies it to the package root and `nativ
 
 ## Supplied prebuilt DLL
 
-A prebuilt `SDL3-UWP.dll` was supplied for this project. Keep the original filename when staging it, then package it as `SDL3.dll` in the app package root and `natives/` only after confirming the binary's architecture and dependencies. The matching license is stored in `SDL3-UWP-LICENSE.txt`. The source-build script remains available as the reproducible fallback.
+The project can accept a prebuilt `SDL3-UWP.dll` in its staging workflow. Keep the original filename when staging it, then package it as `SDL3.dll` in the app package root and `natives/` only after confirming the binary's architecture and dependencies. The matching license is stored in `SDL3-UWP-LICENSE.txt`. The source-build script remains available as the reproducible fallback. The uploaded DLL itself has not yet been committed to this repository.
 
 ## Important compatibility boundary
 

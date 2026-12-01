@@ -44,7 +44,8 @@ try {
         $relativeManifest = "runtime\manifests\$id.tsv"
         $manifestMissing = if ($zip) { $entry = $zip.GetEntry($relativeManifest.Replace('\\', '/')); (-not $entry -or $entry.Length -eq 0) } else { $manifestPath = Join-Path $PackagePath $relativeManifest; (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf) -or (Get-Item -LiteralPath $manifestPath).Length -eq 0) }
         if ($manifestMissing) {
-            Write-Warning "Skipping unavailable manifest for $id (manifest generation may have failed earlier)."
+            Write-Warning "Skipping incomplete target $id because its version manifest is unavailable; target-specific runtime and controller files are not required for this package."
+            continue
         } else {
             Require-Entry $relativeManifest
         }

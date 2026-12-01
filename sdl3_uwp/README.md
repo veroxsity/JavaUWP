@@ -22,6 +22,10 @@ This project keeps the existing GLFW CoreWindow compatibility shim and adds an o
 
 The optional step builds `SDL3.dll` and copies it to the package root and `natives/`. It does not run on normal builds unless `-BuildSDL3` is supplied.
 
+## Supplied prebuilt DLL
+
+A prebuilt `SDL3-UWP.dll` was supplied for this project. Keep the original filename when staging it, then package it as `SDL3.dll` in the app package root and `natives/` only after confirming the binary's architecture and dependencies. The matching license is stored in `SDL3-UWP-LICENSE.txt`. The source-build script remains available as the reproducible fallback.
+
 ## Important compatibility boundary
 
 Packaging SDL3 does not replace GLFW or redirect Minecraft's LWJGL calls to SDL3. The current Minecraft launch path still forces the GLFW shim. To make Minecraft 26.3/26.4 actually use SDL3, the project still needs a compatible LWJGL SDL3 binding and a tested window/input/render integration (or a GLFW-to-SDL3 compatibility layer). Until that exists, GLFW remains the working compatibility path and SDL3 is only an optional packaged UWP runtime.

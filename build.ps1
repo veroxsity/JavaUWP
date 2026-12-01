@@ -13,7 +13,6 @@ param(
     [switch]$SkipVersionManifests,
     [switch]$SkipVersionCompat,
     [switch]$IncludePrebuiltNeoForgeArtifacts,
-    [switch]$BuildSDL3,
     [switch]$StrictTargets
 )
 
@@ -458,15 +457,13 @@ if ([string]$ProjectConfig.MinecraftVersion -match '^\s*(\d+)\.(\d+)') {
     $minor = [int]$Matches[2]
     $selectedVersionRequiresSdl3 = ($major -gt 26 -or ($major -eq 26 -and $minor -ge 3))
 }
-$buildSdl3ForTarget = $BuildSDL3 -or $catalogRequiresSdl3 -or $selectedVersionRequiresSdl3
-if ($buildSdl3ForTarget) {
-    Write-Host "=== Building SDL3 UWP WinRT runtime (required for Minecraft 26.3+) ==="
-    $sdl3BuildScript = Join-Path $root "sdl3_uwp\build_sdl3.ps1"
-    $sdl3BuildDir = Join-Path $buildDir "sdl3-uwp"
-    & $sdl3BuildScript -OutputDir $sdl3BuildDir
-    if (-not (Test-Path (Join-Path $sdl3BuildDir "SDL3.dll"))) { throw "SDL3.dll missing after SDL3 UWP build." }
-} else {
-    Write-Host "SDL3 UWP build skipped. Use -BuildSDL3 to build and package it."
+$packageSdl3ForTarget = $catalogRequiresSdl3 -or $selectedVersionRequiresSdl3
+$sdl3Source = Join-Path $root "sdl3_uwp\\SDL3-UWP.dll"
+if ($packageSdl3ForTarget) {
+    if (-not (Test-Path -LiteralPath $sdl3Source -PathType Leaf)) {
+        throw "Required prebuilt SDL3-UWP.dll not found: $sdl3Source"
+    }
+    Write-Host "Using prebuilt SDL3-UWP.dll; no SDL3 compilation."
 }
 
 Write-Host "=== Building Xbox compatibility mod ==="
@@ -717,11 +714,9 @@ Copy-Item $shimDll (Join-Path $pkg "natives\glfw.dll") -Force
 Copy-Item $mouseSupportDll (Join-Path $pkg "mouse_support.dll") -Force
 Copy-Item $mouseSupportDll (Join-Path $pkg "natives\mouse_support.dll") -Force
 
-if ($buildSdl3ForTarget) {
-    $sdl3Dll = Join-Path (Join-Path $buildDir "sdl3-uwp") "SDL3.dll"
-    Copy-Item $sdl3Dll (Join-Path $pkg "SDL3.dll") -Force
-    Copy-Item $sdl3Dll (Join-Path $pkg "natives\SDL3.dll") -Force
-    Write-Host "SDL3 UWP: SDL3.dll"
+if ($packageSdl3ForTarget) {
+    Copy-Item -LiteralPath $sdl3Source -Destination (Join-Path $pkg "natives\\SDL3.dll") -Force
+    Write-Host "SDL3 UWP prebuilt copied to natives\\SDL3.dll"
 }
 
 Write-Host "Copying Mesa runtime..."

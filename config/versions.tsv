@@ -3,7 +3,7 @@ b1.7.3	Beta 1.7.3 Babric	babric	none	java21	experimental	babric	Starac 1.3.2+bab
 26.3	26.3 Fabric	fabric	0.20.1	current	experimental	none	Controller mod build skipped for now; use Controlify instead
 26.3	26.3 Forge	forge	66.1.8	current	experimental	none	Controller mod build skipped for now; use Controlify instead
 26.3	26.3 NeoForge	neoforge	26.3.0.103	current	experimental	none	Controller mod build skipped for now; use Controlify instead
-26.4-snapshot-8	26.4 Snapshot 8 Fabric	fabric	0.20.1	current	experimental	none	Controller mod build skipped for now; use Controlify instead
+26.4-pre-release-2	26.4 Pre-Release 2 Fabric	fabric	0.20.1	current	experimental	none	Minecraft 26.4 Pre-Release 2 target; Fabric Loader 0.20.1 compatibility must be verified; use Controlify for controller input
 26.2	26.2 Fabric	fabric	0.19.5	current	experimental	fabric	Modern controller and compat target
 26.2	26.2 Forge	forge	65.1.3	current	experimental	forge	Modern shared controller target
 26.2	26.2 NeoForge	neoforge	26.2.0.82	current	experimental	neoforge	Modern shared controller target

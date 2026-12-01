@@ -54,7 +54,25 @@ try {
             Require-Entry "runtime\version-mods\$id\banditvault-xbox-compat-1.0.0.jar"
         }
         if ($target.controllerProvider -ne 'none') {
-            Require-Entry "runtime\version-mods\$id\banditvault-$($target.controllerProvider)-controller-1.0.0.jar"
+            $controllerRelative = "runtime\version-mods\$id\banditvault-$($target.controllerProvider)-controller-1.0.0.jar"
+            if ($target.controllerProvider -eq 'cleanroom') {
+                # Cleanroom's installer profile may omit mcp_config, which prevents
+                # building the optional controller patch. Keep the game target in
+                # the catalog/package, but do not fail the entire APPX for this
+                # unavailable optional integration.
+                $controllerPath = Join-Path $PackagePath $controllerRelative
+                $controllerAvailable = if ($zip) {
+                    $entry = $zip.GetEntry($controllerRelative.Replace('\', '/'))
+                    ($entry -and $entry.Length -gt 0)
+                } else {
+                    (Test-Path -LiteralPath $controllerPath -PathType Leaf) -and ((Get-Item -LiteralPath $controllerPath).Length -gt 0)
+                }
+                if (-not $controllerAvailable) {
+                    Write-Warning "Skipping optional Cleanroom controller for $id; the installer profile does not provide the required mcp_config/runtime artifact."
+                }
+            } else {
+                Require-Entry $controllerRelative
+            }
         }
         $runtimeDir = switch ($target.javaRuntime) { 'java17' { 'jre17' } 'java21' { 'jre21' } 'legacy' { 'jre8' } default { 'jre' } }
         Require-Entry "$runtimeDir\bin\server\jvm.dll"

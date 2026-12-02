@@ -37,3 +37,23 @@ Or:
 ```powershell
 $env:MESA_UWP_DIR = "C:\\path\\to\\mesa-runtime"
 ```
+
+## GLFW / Minecraft 26.2, 26.3 and 26.4
+
+The GLFW CoreWindow shim exports `glfwInitVulkanLoader` and forwards
+`glfwGetInstanceProcAddress` to the loader callback supplied by LWJGL/GLFW.
+This only initializes procedure lookup; it does **not** create a presentation
+surface.
+
+At present the shim intentionally reports Vulkan as unsupported:
+`glfwVulkanSupported()` and
+`glfwGetPhysicalDevicePresentationSupport()` return false,
+`glfwGetRequiredInstanceExtensions()` returns no extensions, and
+`glfwCreateWindowSurface()` returns
+`VK_ERROR_EXTENSION_NOT_PRESENT`. This prevents a false-positive Vulkan
+startup or an invalid surface handle on Xbox UWP.
+
+The same limitation applies to Minecraft 26.2, 26.3 and 26.4. Do not enable
+Vulkan in GLFW until a real, device-supported UWP presentation path is
+implemented and tested on Xbox. The existing OpenGL/WGL CoreWindow path remains
+the supported rendering path.

@@ -1185,9 +1185,13 @@ MinecraftVersionInfo ResolveVersionInfo(const std::wstring& packageDir, const st
         info.bundledModsDir = perVersionMods;
     } else if (isDefault) {
         info.bundledModsDir = packageDir + L"\\runtime\\bundled-mods";
-    } else if (IsLoader(target.loader, LoaderId::Fabric) || target.controllerProvider != L"none") {
+    } else if (IsLoader(target.loader, LoaderId::Fabric)) {
+        // Fabric targets require the per-version Xbox compatibility mod. Controller
+        // providers for legacy/other loaders are optional: their absence must not
+        // prevent the game itself from starting (notably Cleanroom 1.12.2).
         info.missingBundledModsDir = perVersionMods;
-        WriteLogF(L"No bundled mods for target %s, expected %s", target.targetId.c_str(), perVersionMods.c_str());
+        WriteLogF(L"Required Fabric compatibility mods missing for target %s, expected %s",
+            target.targetId.c_str(), perVersionMods.c_str());
     }
 
     LoaderFinalizeVersionInfo(info, target, packageDir, def);

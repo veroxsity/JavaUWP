@@ -751,11 +751,53 @@ foreach ($dll in Get-MesaRuntimeDllNames) {
     Write-Host "Mesa copied to package root, natives, and graphics\mesa: $dll"
 }
 
-if ($mesaMissing -contains "vulkan-1.dll") {
-    Write-Warning "Vulkan loader missing: Vulkan applications will not find vulkan-1.dll."
+# Validate the Vulkan runtime as one atomic loader + ICD set. Copying a
+# manifest without its ICD (or a loader without a manifest) creates a package
+# that looks Vulkan-enabled but cannot enumerate the Dozen driver.
+$vulkanRuntimeReady = $true
+$vulkanRequiredFiles = @("vulkan-1.dll", "vulkan_dzn.dll", "dzn_icd.x86_64.json")
+foreach ($fileName in $vulkanRequiredFiles) {
+    $source = Join-Path $mesaRuntime $fileName
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        $vulkanRuntimeReady = $false
+        Write-Warning "Vulkan runtime incomplete: missing $fileName in $mesaRuntime"
+    }
 }
-if ($mesaMissing -contains "vulkan_dzn.dll" -or $mesaMissing -contains "dzn_icd.x86_64.json") {
-    Write-Warning "Mesa Dozen ICD is incomplete: Vulkan 1.2 cannot be used until both vulkan_dzn.dll and dzn_icd.x86_64.json are packaged."
+
+if ($vulkanRuntimeReady) {
+    try {
+        $icdManifestPath = Join-Path $mesaRuntime "dzn_icd.x86_64.json"
+        $icdManifest = Get-Content -LiteralPath $icdManifestPath -Raw | ConvertFrom-Json
+        $icdLibrary = [string]$icdManifest.ICD.library_path
+        if (-not $icdLibrary -or [System.IO.Path]::IsPathRooted($icdLibrary) -or
+            $icdLibrary -match '(^|[\\/])\.\.([\\/]|$)') {
+            throw "ICD.library_path must be a safe relative path."
+        }
+        if ([string]$icdManifest.ICD.library_arch -ne "64") {
+            throw "Dozen ICD manifest must declare library_arch=64 for this x64 UWP package."
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $mesaRuntime $icdLibrary) -PathType Leaf)) {
+            throw "ICD library_path '$icdLibrary' does not resolve beside the manifest."
+        }
+        foreach ($destination in $mesaDestinations) {
+            foreach ($fileName in $vulkanRequiredFiles) {
+                if (-not (Test-Path -LiteralPath (Join-Path $destination $fileName) -PathType Leaf)) {
+                    throw "Vulkan runtime copy verification failed: $(Join-Path $destination $fileName)"
+                }
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $destination $icdLibrary) -PathType Leaf)) {
+                throw "Packaged Dozen ICD library is missing beside manifest: $destination"
+            }
+        }
+        Write-Host "Vulkan runtime package validated: loader + x64 Dozen ICD ($($icdManifest.ICD.api_version)); this does not imply GLFW/CoreWindow presentation support."
+    } catch {
+        $vulkanRuntimeReady = $false
+        Write-Warning "Vulkan runtime validation failed: $($_.Exception.Message)"
+    }
+}
+
+if (-not $vulkanRuntimeReady) {
+    Write-Warning "Vulkan runtime is not ready. The launcher must retain OpenGL as the supported graphics path."
 }
 
 $manifestGenerator = Join-Path $root "scripts\new-download-manifest.ps1"

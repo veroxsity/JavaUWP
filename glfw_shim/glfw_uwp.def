@@ -85,6 +85,7 @@ EXPORTS
     glfwIconifyWindow
     glfwInit
     glfwInitAllocator
+    glfwInitVulkanLoader
     glfwInitHint
     glfwJoystickIsGamepad
     glfwJoystickPresent

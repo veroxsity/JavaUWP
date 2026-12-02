@@ -3970,14 +3970,30 @@ extern "C" __declspec(dllexport) void glfwInitVulkanLoader(GLFWvkGetInstanceProc
     ShimLog("glfwInitVulkanLoader loader=%p", reinterpret_cast<void*>(loader));
 }
 
-extern "C" __declspec(dllexport) int glfwVulkanSupported(void) { return GLFW_FALSE; }
+// GLFW's VkResult value for VK_ERROR_EXTENSION_NOT_PRESENT. Keep the ABI
+// self-contained so this shim does not need Vulkan SDK headers.
+static constexpr int kVkErrorExtensionNotPresent = -7;
+
+extern "C" __declspec(dllexport) int glfwVulkanSupported(void) {
+    // A loader/ICD alone is not enough: this CoreWindow shim has no verified
+    // Vulkan presentation-surface implementation yet.
+    return GLFW_FALSE;
+}
 extern "C" __declspec(dllexport) void* glfwGetInstanceProcAddress(void* instance, const char* name) {
     if (!g_vulkan_get_instance_proc_address || !name || !*name) return NULL;
     return g_vulkan_get_instance_proc_address(instance, name);
 }
-extern "C" __declspec(dllexport) int   glfwGetPhysicalDevicePresentationSupport(void*, void*, unsigned int) { return GLFW_FALSE; }
-extern "C" __declspec(dllexport) int   glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) { return 1; }
-extern "C" __declspec(dllexport) const char** glfwGetRequiredInstanceExtensions(unsigned int* c) { if(c)*c=0; return NULL; }
+extern "C" __declspec(dllexport) int glfwGetPhysicalDevicePresentationSupport(void*, void*, unsigned int) {
+    return GLFW_FALSE;
+}
+extern "C" __declspec(dllexport) int glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) {
+    ShimLog("Vulkan surface creation rejected: no supported CoreWindow surface backend (26.2/26.3/26.4)");
+    return kVkErrorExtensionNotPresent;
+}
+extern "C" __declspec(dllexport) const char** glfwGetRequiredInstanceExtensions(unsigned int* c) {
+    if (c) *c = 0;
+    return NULL;
+}
 
 extern "C" __declspec(dllexport) void* glfwGetEGLDisplay(void) { return NULL; }
 extern "C" __declspec(dllexport) void* glfwGetEGLContext(GLFWwindow*) { return NULL; }

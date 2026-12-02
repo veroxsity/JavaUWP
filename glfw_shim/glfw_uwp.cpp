@@ -3959,8 +3959,22 @@ extern "C" __declspec(dllexport) void* glfwGetWGLContext(GLFWwindow*) { return w
 typedef struct { void* allocate; void* reallocate; void* deallocate; void* user; } GLFWallocator;
 extern "C" __declspec(dllexport) void glfwInitAllocator(const GLFWallocator*) {}
 
-extern "C" __declspec(dllexport) int   glfwVulkanSupported(void) { return GLFW_FALSE; }
-extern "C" __declspec(dllexport) void* glfwGetInstanceProcAddress(void*, const char*) { return NULL; }
+// GLFW 3.4 Vulkan loader hook. Vulkan's PFN_vkGetInstanceProcAddr uses
+// VKAPI_PTR (__stdcall on Windows); keep the ABI without requiring Vulkan headers
+// in this shim translation unit.
+using GLFWvkGetInstanceProcAddress = void* (WINAPI*)(void*, const char*);
+static GLFWvkGetInstanceProcAddress g_vulkan_get_instance_proc_address = nullptr;
+
+extern "C" __declspec(dllexport) void glfwInitVulkanLoader(GLFWvkGetInstanceProcAddress loader) {
+    g_vulkan_get_instance_proc_address = loader;
+    ShimLog("glfwInitVulkanLoader loader=%p", reinterpret_cast<void*>(loader));
+}
+
+extern "C" __declspec(dllexport) int glfwVulkanSupported(void) { return GLFW_FALSE; }
+extern "C" __declspec(dllexport) void* glfwGetInstanceProcAddress(void* instance, const char* name) {
+    if (!g_vulkan_get_instance_proc_address || !name || !*name) return NULL;
+    return g_vulkan_get_instance_proc_address(instance, name);
+}
 extern "C" __declspec(dllexport) int   glfwGetPhysicalDevicePresentationSupport(void*, void*, unsigned int) { return GLFW_FALSE; }
 extern "C" __declspec(dllexport) int   glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) { return 1; }
 extern "C" __declspec(dllexport) const char** glfwGetRequiredInstanceExtensions(unsigned int* c) { if(c)*c=0; return NULL; }

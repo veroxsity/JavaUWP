@@ -41,6 +41,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify Vulkan CoreWindow capability contract
+        shell: powershell
+        run: .\\scripts\\Test-VulkanCoreWindowContract.ps1
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:

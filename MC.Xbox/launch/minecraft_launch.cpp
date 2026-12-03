@@ -907,7 +907,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
 
     const LoaderId loaderId = ParseLoaderId(loader);
     std::wstring loaderLabel = L"Minecraft";
-    if (loaderId == LoaderId::Fabric) {
+    if (loaderId == LoaderId::Fabric || loaderId == LoaderId::Babric) {
         loaderLabel = L"Fabric";
     } else if (loaderId == LoaderId::NeoForge) {
         loaderLabel = L"NeoForge";
@@ -1041,7 +1041,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const std::vector<LogTailerConfig> tailerConfigs = {
         LogTailerConfig{ javaLog, L"java_output.log" },
         LogTailerConfig{ stderrLogPath, L"stderr_stream.log" },
-        LogTailerConfig{ loaderId == LoaderId::Fabric ? fabricLogPath : forgeLogPath, LoaderTailLogLabel(loaderId) },
+        LogTailerConfig{ (loaderId == LoaderId::Fabric || loaderId == LoaderId::Babric) ? fabricLogPath : forgeLogPath, LoaderTailLogLabel(loaderId) },
         LogTailerConfig{ latestLogPath, L"latest.log" },
         LogTailerConfig{ xboxCompatLogPath, L"xbox_compat.log" }
     };

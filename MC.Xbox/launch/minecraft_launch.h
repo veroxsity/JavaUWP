@@ -35,6 +35,8 @@ bool RunEmbeddedMinecraft(
     const std::wstring& gameDir,
     const std::wstring& assetsDir,
     const std::wstring& nativesDir,
+    bool requiresGlfw,
+    bool requiresSdl3,
     const std::wstring& bundledModsDir,
     const std::wstring& userModsDir,
     const std::wstring& clientJar,

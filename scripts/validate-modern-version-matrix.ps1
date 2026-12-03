@@ -53,6 +53,10 @@ try {
             Require-Entry "runtime\libraries\net\fabricmc\fabric-loader\$($target.loaderVersion)\fabric-loader-$($target.loaderVersion).jar"
             Require-Entry "runtime\version-mods\$id\banditvault-xbox-compat-1.0.0.jar"
         }
+        if ($target.loader -eq 'babric') {
+            Require-Entry "runtime\libraries\net\fabricmc\fabric-loader\$($target.loaderVersion)\fabric-loader-$($target.loaderVersion).jar"
+            Require-Entry "runtime\version-mods\$id\starac-1.3.2+babric.jar"
+        }
         if ($target.controllerProvider -ne 'none') {
             $controllerRelative = "runtime\version-mods\$id\banditvault-$($target.controllerProvider)-controller-1.0.0.jar"
             if ($target.controllerProvider -eq 'cleanroom') {

@@ -23,10 +23,19 @@ void FabricFinalizeVersionInfo(
         info.loaderJar = packagedLoaderJar;
     }
 
+    const bool requiresStarac = IsLoader(target.loader, LoaderId::Babric) &&
+        target.minecraftVersion == L"b1.7.3";
+    const std::wstring staracJar = info.bundledModsDir + L"\\starac-1.3.2+babric.jar";
+    const bool staracReady = !requiresStarac || FileExistsNonEmpty(staracJar);
+    if (requiresStarac && !staracReady) {
+        WriteLogF(L"Babric Beta 1.7.3 requires bundled Starac LWJGL 3.4.0 facade: %s", staracJar.c_str());
+    }
+
     info.supported = !info.manifestPath.empty() &&
         !info.assetIndex.empty() && !info.launchVersion.empty() &&
         !info.mainClass.empty() && !info.loaderJar.empty() &&
-        (IsLoader(target.loader, LoaderId::Babric) || !info.bundledModsDir.empty());
+        (IsLoader(target.loader, LoaderId::Babric) || !info.bundledModsDir.empty()) &&
+        staracReady;
 }
 
 void FabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& vmOptions) {

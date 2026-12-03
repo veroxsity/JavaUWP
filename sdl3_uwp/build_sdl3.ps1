@@ -16,7 +16,7 @@ $sourceDir = Join-Path $cacheRoot "src"
 $buildDir = Join-Path $cacheRoot "build"
 $installDir = Join-Path $cacheRoot "install"
 $stampPath = Join-Path $cacheRoot "build.stamp"
-$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0.26100.0|jvm-main-ready-v1"
+$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0.26100.0|jvm-main-ready-regex-v2"
 
 if (-not $OutputDir) {
     $OutputDir = Join-Path (Get-ConfigPath "BuildDir") "sdl3-uwp"
@@ -43,19 +43,12 @@ if ($head -ne $commit) {
     if ($LASTEXITCODE -ne 0) { throw "Could not checkout pinned SDL3-UWP commit $commit." }
 }
 
-# Minecraft loads SDL3 from the embedded JVM, not through SDL_main.h. On UWP
-# SDL_MAIN_NEEDED leaves SDL_MainIsReady=false, so the first SDL_Init() fails
-# before video/audio setup. Mark the WinRT library ready at startup; SDL_SetMainReady
-# remains available for normal clients and the rest of SDL initialization is unchanged.
+# Minecraft loads SDL3 from the embedded JVM, not through SDL_main.h.
+# SDL3's SDL_MAIN_NEEDED default blocks SDL_Init() until SDL_SetMainReady() is
+# called by SDL_main. This launcher has no SDL main, so mark it ready on UWP.
 $sdlCore = Join-Path $sourceDir "src\SDL.c"
 $sdlText = [IO.File]::ReadAllText($sdlCore)
-$oldMainReady = @'
-#ifdef SDL_MAIN_NEEDED
-static bool SDL_MainIsReady = false;
-#else
-static bool SDL_MainIsReady = true;
-#endif
-'@
+$mainReadyPattern = '(?s)#ifdef SDL_MAIN_NEEDED\s+static bool SDL_MainIsReady = false;\s+#else\s+static bool SDL_MainIsReady = true;\s+#endif'
 $newMainReady = @'
 #if defined(SDL_PLATFORM_WINRT)
 static bool SDL_MainIsReady = true;
@@ -65,11 +58,11 @@ static bool SDL_MainIsReady = false;
 static bool SDL_MainIsReady = true;
 #endif
 '@
-if ($sdlText.Contains($oldMainReady)) {
-    $sdlText = $sdlText.Replace($oldMainReady, $newMainReady)
+if ($sdlText -match $mainReadyPattern) {
+    $sdlText = [regex]::Replace($sdlText, $mainReadyPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $newMainReady }, 1)
     [IO.File]::WriteAllText($sdlCore, $sdlText)
-} elseif (-not $sdlText.Contains($newMainReady)) {
-    throw "SDL_MainIsReady patch anchor not found in SDL.c; refusing to build an unpatched SDL3."
+} elseif ($sdlText -notmatch '(?s)#if defined\(SDL_PLATFORM_WINRT\)\s+static bool SDL_MainIsReady = true;') {
+    throw "Could not locate SDL_MainIsReady declaration in SDL.c; refusing to build an unpatched SDL3."
 }
 
 if ((Test-Path $dllPath) -and (Test-Path $stampPath) -and ([IO.File]::ReadAllText($stampPath).Trim() -eq $stamp)) {

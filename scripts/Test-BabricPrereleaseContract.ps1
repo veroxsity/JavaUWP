@@ -45,7 +45,7 @@ if ($manifest -notmatch 'meta\.babric\.glass-launcher\.net' -or $manifest -notma
     throw "Babric metadata profile download is not configured."
 }
 if ($loaderCommon -notmatch 'L"babric".*LoaderId::Babric' -or $loaderDispatch -notmatch 'LoaderId::Babric' -or
-    $fabric -notmatch 'LoaderId::Babric') {
+    $fabric -notmatch 'LoaderId::Babric' -or $fabric -notmatch 'starac-1\.3\.2\+babric\.jar') {
     throw "Native Babric launch dispatch is incomplete."
 }
 

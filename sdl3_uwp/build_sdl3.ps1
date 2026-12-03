@@ -58,8 +58,9 @@ static bool SDL_MainIsReady = false;
 static bool SDL_MainIsReady = true;
 #endif
 '@
-if ($sdlText -match $mainReadyPattern) {
-    $sdlText = [regex]::Replace($sdlText, $mainReadyPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $newMainReady }, 1)
+$mainReadyMatch = [regex]::Match($sdlText, $mainReadyPattern)
+if ($mainReadyMatch.Success) {
+    $sdlText = $sdlText.Substring(0, $mainReadyMatch.Index) + $newMainReady + $sdlText.Substring($mainReadyMatch.Index + $mainReadyMatch.Length)
     [IO.File]::WriteAllText($sdlCore, $sdlText)
 } elseif ($sdlText -notmatch '(?s)#if defined\(SDL_PLATFORM_WINRT\)\s+static bool SDL_MainIsReady = true;') {
     throw "Could not locate SDL_MainIsReady declaration in SDL.c; refusing to build an unpatched SDL3."

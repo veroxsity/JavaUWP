@@ -7,7 +7,7 @@ $catalog = @(Import-Csv -LiteralPath $catalogPath -Delimiter "`t")
 $babric = @($catalog | Where-Object { $_.minecraftVersion -eq "b1.7.3" -and $_.loader -eq "babric" })
 if ($babric.Count -ne 1) { throw "Expected exactly one Beta 1.7.3 Babric target in the catalog." }
 if ($babric[0].loaderVersion -ne "0.20.1") { throw "Beta 1.7.3 must pin Babric Loader 0.20.1." }
-if ($babric[0].javaRuntime -ne "java17") { throw "Babric Beta 1.7.3 must select Java 17." }
+if ($babric[0].javaRuntime -ne "java21") { throw "Babric Beta 1.7.3 with Starac must select Java 21." }
 if ($babric[0].controllerProvider -ne "none") { throw "Babric must not claim a bundled controller provider." }
 
 $preRelease = @($catalog | Where-Object { $_.minecraftVersion -eq "26.4-pre-2" })
@@ -26,10 +26,18 @@ $compat = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\telemetry\compat_fe
 $cleanroom = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\cleanroom.cpp") -Raw
 $nativePrep = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runtime_manager.cpp") -Raw
 $nativeLaunch = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\minecraft_launch.cpp") -Raw
+$nativeManager = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runtime_manager.cpp") -Raw
 
 if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
 }
+if (-not $build.Contains('$staracVersion = "fBYyB56e"') -or
+    -not $build.Contains('$staracProject = "n9UZ6gzC"') -or
+    $nativeManager -notmatch 'starac-1\.3\.2\+babric\.jar' -or
+    $nativeManager -notmatch 'usesStaracLwjgl3') {
+    throw "Starac 1.3.2+babric is not bundled or its LWJGL3 native mode is missing."
+}
+
 if ($manifest -notmatch 'meta\.babric\.glass-launcher\.net' -or $manifest -notmatch 'Loader -eq "babric"') {
     throw "Babric metadata profile download is not configured."
 }

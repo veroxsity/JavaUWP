@@ -18,6 +18,7 @@ std::wstring fwd(const std::wstring& path) {
 
 LoaderId ParseLoaderId(const std::wstring& loader) {
     if (_wcsicmp(loader.c_str(), L"fabric") == 0) return LoaderId::Fabric;
+    if (_wcsicmp(loader.c_str(), L"babric") == 0) return LoaderId::Babric;
     if (_wcsicmp(loader.c_str(), L"neoforge") == 0) return LoaderId::NeoForge;
     if (_wcsicmp(loader.c_str(), L"forge") == 0) return LoaderId::Forge;
     if (_wcsicmp(loader.c_str(), L"cleanroom") == 0) return LoaderId::Cleanroom;

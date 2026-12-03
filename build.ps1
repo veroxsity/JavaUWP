@@ -815,18 +815,40 @@ function Test-VersionManifestContract {
         [Parameter(Mandatory = $true)][string]$LoaderVersion
     )
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+
     $lines = @(Get-Content -LiteralPath $Path)
     if ($lines.Count -lt 8) { return $false }
-    $tab = [char]9
-    foreach ($header in @(
-        "# minecraftVersion$tab$MinecraftVersion",
-        "# loader$tab$Loader",
-        "# loaderVersion$tab$LoaderVersion",
-        "# path$tab" + "sha1$tab" + "size$tab" + "url"
-    )) {
-        if ($lines -notcontains $header) { return $false }
+
+    # Parse tab-separated metadata instead of comparing PowerShell strings
+    # containing adjacent interpolated variables. Exact -contains checks were
+    # rejecting valid manifests on the hosted PowerShell runner.
+    $metadata = @{}
+    $hasEntryHeader = $false
+    $validEntryCount = 0
+    foreach ($rawLine in $lines) {
+        $line = ([string]$rawLine).TrimStart([char]0xFEFF).Trim()
+        if ($line -match '^#\\s*(minecraftVersion|loader|loaderVersion)\\s+(.+?)\\s*$') {
+            $metadata[$matches[1]] = $matches[2].Trim()
+            continue
+        }
+        if ($line -match '^#\\s*path\\s+sha1\\s+size\\s+url\\s*$') {
+            $hasEntryHeader = $true
+            continue
+        }
+        if (-not $line -or $line.StartsWith('#')) { continue }
+
+        $columns = $line -split "`t", 4
+        if ($columns.Count -eq 4 -and $columns[0] -and $columns[1] -match '^[0-9a-fA-F]{40}$' -and $columns[3] -match '^https?://') {
+            $validEntryCount++
+        }
     }
-    return (@($lines | Where-Object { $_ -and $_[0] -ne '#' }).Count -gt 0)
+
+    return (
+        $metadata.ContainsKey("minecraftVersion") -and $metadata["minecraftVersion"] -eq $MinecraftVersion -and
+        $metadata.ContainsKey("loader") -and $metadata["loader"] -eq $Loader -and
+        $metadata.ContainsKey("loaderVersion") -and $metadata["loaderVersion"] -eq $LoaderVersion -and
+        $hasEntryHeader -and $validEntryCount -gt 0
+    )
 }
 
 function Copy-CachedVersionManifest {

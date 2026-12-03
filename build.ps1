@@ -645,6 +645,7 @@ $fabricTargets = @($manifestTargets | Where-Object { $_.loader -eq "fabric" })
 $forgeTargets = @($manifestTargets | Where-Object { $_.loader -eq "forge" })
 $neoForgeTargets = @($manifestTargets | Where-Object { $_.loader -eq "neoforge" })
 $cleanroomTargets = @($manifestTargets | Where-Object { $_.loader -eq "cleanroom" })
+$babricTargets = @($manifestTargets | Where-Object { $_.loader -eq "babric" })
 function Test-ForgeControllerTarget {
     param([Parameter(Mandatory = $true)]$Target)
 
@@ -663,7 +664,7 @@ function Test-NeoForgeControllerTarget {
     return $Target.loader -eq "neoforge" -and $Target.controllerProvider -eq "neoforge"
 }
 
-$fabricLoaderVersions = @($ProjectConfig.FabricLoaderVersion) + @($fabricTargets | ForEach-Object { $_.loaderVersion }) |
+$fabricLoaderVersions = @($ProjectConfig.FabricLoaderVersion) + @($fabricTargets | ForEach-Object { $_.loaderVersion }) + @($babricTargets | ForEach-Object { $_.loaderVersion }) |
     Where-Object { $_ } |
     Select-Object -Unique
 foreach ($loaderVersion in $fabricLoaderVersions) {

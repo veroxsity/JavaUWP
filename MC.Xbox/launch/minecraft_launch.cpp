@@ -872,6 +872,8 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const std::wstring& nativesDir,
     bool requiresGlfw,
     bool requiresSdl3,
+    bool requiresJna,
+    bool requiresJemalloc,
     const std::wstring& bundledModsDir,
     const std::wstring& userModsDir,
     const std::wstring& clientJar,
@@ -968,14 +970,25 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const bool suppliedNativesReady =
         GetFileAttributesW((nativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
         (!requiresGlfw || GetFileAttributesW((nativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
-        (!requiresSdl3 || GetFileAttributesW((nativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
+        (!requiresSdl3 || GetFileAttributesW((nativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
+        (!requiresJna || GetFileAttributesW((nativesDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
+        (!requiresJemalloc || GetFileAttributesW((nativesDir + L"\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const bool packagedNativesReady =
+        (requiresGlfw || requiresSdl3) &&
         GetFileAttributesW((packagedNativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
         (!requiresGlfw || GetFileAttributesW((packagedNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
-        (!requiresSdl3 || GetFileAttributesW((packagedNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
+        (!requiresSdl3 || GetFileAttributesW((packagedNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
+        (!requiresJna || GetFileAttributesW((packagedNativesDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
+        (!requiresJemalloc || GetFileAttributesW((packagedNativesDir + L"\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const std::wstring lwjglNativeDir =
         suppliedNativesReady ? nativesDir :
         (packagedNativesReady ? packagedNativesDir : nativesDir);
+    if (!suppliedNativesReady && !packagedNativesReady) {
+        WriteLogF(L"Launch aborted: required native set missing (GLFW=%d SDL3=%d JNA=%d jemalloc=%d) in %s",
+            requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, requiresJna ? 1 : 0,
+            requiresJemalloc ? 1 : 0, nativesDir.c_str());
+        return false;
+    }
     const std::wstring lwjglGlfwDll = requiresGlfw ? lwjglNativeDir + L"\\glfw.dll" : std::wstring();
     if (requiresSdl3) {
         const std::wstring sdl3Path = lwjglNativeDir + L"\\SDL3.dll";
@@ -1169,11 +1182,13 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         vmOptionStorage.push_back("-Dmixin.debug.verbose=true");
     }
     vmOptionStorage.push_back("-Djava.io.tmpdir=" + w2a(fwd(jnaTmpDir)));
-    vmOptionStorage.push_back("-Djna.tmpdir=" + w2a(fwd(jnaTmpDir)));
-    vmOptionStorage.push_back("-Djna.nosys=true");
-    vmOptionStorage.push_back("-Djna.nounpack=true");
-    vmOptionStorage.push_back("-Djna.boot.library.name=jnidispatch");
-    vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(lwjglNativeDir)));
+    if (requiresJna) {
+        vmOptionStorage.push_back("-Djna.tmpdir=" + w2a(fwd(jnaTmpDir)));
+        vmOptionStorage.push_back("-Djna.nosys=true");
+        vmOptionStorage.push_back("-Djna.nounpack=true");
+        vmOptionStorage.push_back("-Djna.boot.library.name=jnidispatch");
+        vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(lwjglNativeDir)));
+    }
     vmOptionStorage.push_back("-Djava.library.path=" + w2a(fwd(lwjglNativeDir)));
     vmOptionStorage.push_back("-Dorg.lwjgl.librarypath=" + w2a(fwd(lwjglNativeDir)));
     if (requiresSdl3) {

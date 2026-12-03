@@ -1,11 +1,8 @@
 /*
- * Vendored from Fabric Loader (https://github.com/FabricMC/fabric-loader).
- * Applied against Fabric Loader 0.19.5 and 0.14.25; the source release it was
- * copied from is not recorded.
- * Licensed under the Apache License, Version 2.0.
- *
- * Modified for Xbox UWP: avoids the ZipFS open route that calls toRealPath(),
- * which fails inside the Dev Mode sandbox.
+ * Xbox UWP-compatible FileSystemUtil.
+ * Preserves the legacy boolean overloads used by older Fabric Loader releases
+ * and the AccessMode API introduced by Fabric Loader 0.20.x.
+ * Based on Fabric Loader's Apache-2.0-licensed implementation.
  */
 package net.fabricmc.loader.impl.util;
 
@@ -13,54 +10,15 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemAlreadyExistsException;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Patched FileSystemUtil for Xbox UWP compatibility.
- *
- * The stock URI-based jar filesystem path calls ZipFileSystemProvider.newFileSystem(URI),
- * which calls Path.toRealPath() and fails inside the Xbox Dev Mode sandbox.
- */
 public final class FileSystemUtil {
-    private static final Map<String, String> jfsArgsCreate = Collections.singletonMap("create", "true");
-    private static final Map<String, String> jfsArgsEmpty = Collections.emptyMap();
-
-    private FileSystemUtil() {
-    }
-
-    public static FileSystemDelegate getJarFileSystem(Path path, boolean create) throws IOException {
-        try {
-            FileSystem fs = FileSystems.newFileSystem(path, create ? jfsArgsCreate : jfsArgsEmpty);
-            return new FileSystemDelegate(fs, true);
-        } catch (FileSystemAlreadyExistsException ignored) {
-            URI uri = URI.create("jar:" + path.toUri());
-            return new FileSystemDelegate(FileSystems.getFileSystem(uri), false);
-        } catch (IOException | RuntimeException ex) {
-            throw new IOException("Error accessing " + path + ": " + ex, ex);
-        }
-    }
-
-    public static FileSystemDelegate getJarFileSystem(URI uri, boolean create) throws IOException {
-        try {
-            String raw = uri.getRawSchemeSpecificPart();
-            if ("jar".equalsIgnoreCase(uri.getScheme()) && raw != null) {
-                int sep = raw.indexOf("!/");
-                if (sep >= 0) {
-                    raw = raw.substring(0, sep);
-                }
-                return getJarFileSystem(Paths.get(URI.create(raw)), create);
-            }
-
-            return getJarFileSystem(Paths.get(uri), create);
-        } catch (IllegalArgumentException ex) {
-            throw new IOException("Error accessing " + uri + ": " + ex, ex);
-        }
-    }
-
     public static class FileSystemDelegate implements AutoCloseable {
         private final FileSystem fileSystem;
         private final boolean owner;
@@ -76,9 +34,81 @@ public final class FileSystemUtil {
 
         @Override
         public void close() throws IOException {
-            if (owner) {
-                fileSystem.close();
+            if (owner) fileSystem.close();
+        }
+    }
+
+    public enum AccessMode {
+        READ_ONLY("accessMode", "readOnly"),
+        READ_WRITE(),
+        READ_WRITE_CREATE("create", "true");
+
+        final Map<String, String> fsArgs;
+
+        AccessMode(String... args) {
+            if (args.length == 0) {
+                fsArgs = Collections.emptyMap();
+            } else {
+                Map<String, String> values = new HashMap<>(args.length / 2);
+                for (int i = 0; i < args.length; i += 2) {
+                    values.put(args[i], args[i + 1]);
+                }
+                fsArgs = Collections.unmodifiableMap(values);
             }
+        }
+    }
+
+    private FileSystemUtil() {
+    }
+
+    // Fabric Loader <= 0.19.x binary contract.
+    public static FileSystemDelegate getJarFileSystem(Path path, boolean create) throws IOException {
+        return openPath(path, create ? Collections.singletonMap("create", "true") : Collections.emptyMap());
+    }
+
+    // Fabric Loader 0.20.x binary contract.
+    public static FileSystemDelegate getJarFileSystem(Path path, AccessMode accessMode) throws IOException {
+        if (accessMode == null) throw new NullPointerException("accessMode");
+        return openPath(path, accessMode.fsArgs);
+    }
+
+    // Fabric Loader <= 0.19.x binary contract.
+    public static FileSystemDelegate getJarFileSystem(URI uri, boolean create) throws IOException {
+        return getJarFileSystem(uri, create ? AccessMode.READ_WRITE_CREATE : AccessMode.READ_WRITE);
+    }
+
+    // Fabric Loader 0.20.x binary contract. Avoid URI-based ZipFS opening because
+    // the UWP sandbox's ZipFS provider resolves the archive through toRealPath().
+    public static FileSystemDelegate getJarFileSystem(URI uri, AccessMode accessMode) throws IOException {
+        if (uri == null) throw new NullPointerException("uri");
+        if (accessMode == null) throw new NullPointerException("accessMode");
+        try {
+            String raw = uri.getRawSchemeSpecificPart();
+            if ("jar".equalsIgnoreCase(uri.getScheme()) && raw != null) {
+                int separator = raw.indexOf("!/");
+                if (separator >= 0) raw = raw.substring(0, separator);
+                URI fileUri = URI.create(raw);
+                return getJarFileSystem(Paths.get(fileUri), accessMode);
+            }
+            return getJarFileSystem(Paths.get(uri), accessMode);
+        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException ex) {
+            throw new IOException("Error accessing " + uri + ": " + ex, ex);
+        }
+    }
+
+    private static FileSystemDelegate openPath(Path path, Map<String, String> options) throws IOException {
+        try {
+            FileSystem fs = FileSystems.newFileSystem(path, options);
+            return new FileSystemDelegate(fs, true);
+        } catch (FileSystemAlreadyExistsException alreadyOpen) {
+            URI jarUri = URI.create("jar:" + path.toUri());
+            try {
+                return new FileSystemDelegate(FileSystems.getFileSystem(jarUri), false);
+            } catch (FileSystemNotFoundException missing) {
+                throw new IOException("Error accessing " + path + ": " + missing, missing);
+            }
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException("Error accessing " + path + ": " + ex, ex);
         }
     }
 }

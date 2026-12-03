@@ -1,5 +1,6 @@
 #include "loader.h"
 
+#include "babric.h"
 #include "cleanroom.h"
 #include "fabric.h"
 #include "forge.h"
@@ -14,8 +15,10 @@ void LoaderFinalizeVersionInfo(
     const LaunchTarget& defaultTarget) {
     switch (ParseLoaderId(target.loader)) {
     case LoaderId::Fabric:
-    case LoaderId::Babric:
         FabricFinalizeVersionInfo(info, target, packageDir, defaultTarget);
+        break;
+    case LoaderId::Babric:
+        BabricFinalizeVersionInfo(info, target, packageDir, defaultTarget);
         break;
     case LoaderId::NeoForge:
         NeoForgeFinalizeVersionInfo(info, target, defaultTarget);
@@ -68,8 +71,10 @@ void LoaderAdjustClasspath(const LoaderJvmContext& ctx, std::wstring& classPath,
 void LoaderAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& vmOptions) {
     switch (ctx.loader) {
     case LoaderId::Fabric:
-    case LoaderId::Babric:
         FabricAddJvmOptions(ctx, vmOptions);
+        break;
+    case LoaderId::Babric:
+        BabricAddJvmOptions(ctx, vmOptions);
         break;
     case LoaderId::NeoForge:
         NeoForgeAddJvmOptions(ctx, vmOptions);

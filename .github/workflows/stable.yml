@@ -44,6 +44,9 @@ jobs:
       - name: Verify Vulkan CoreWindow capability contract
         shell: powershell
         run: .\\scripts\\Test-VulkanCoreWindowContract.ps1
+      - name: Verify Babric and prerelease catalog contracts
+        shell: powershell
+        run: .\\scripts\\Test-BabricPrereleaseContract.ps1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5

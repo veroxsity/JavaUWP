@@ -902,7 +902,14 @@ static bool InstallModrinthProjectRecursive(
     visited.insert(visitId);
 
     const std::string project = w2a(projectIdOrSlug);
-    const std::string versions = FormUrlEncode("[\"" + gameVersion + "\"]");
+    const std::vector<std::string> gameVersionIds = ModrinthGameVersionIds(gameVersion);
+    std::string gameVersionsJson = "[";
+    for (size_t i = 0; i < gameVersionIds.size(); ++i) {
+        if (i) gameVersionsJson += ",";
+        gameVersionsJson += "\"" + gameVersionIds[i] + "\"";
+    }
+    gameVersionsJson += "]";
+    const std::string versions = FormUrlEncode(gameVersionsJson);
     const std::wstring url = !pinnedVersion.empty()
         ? L"https://api.modrinth.com/v2/version/" + a2w(FormUrlEncode(w2a(pinnedVersion)).c_str())
         : L"https://api.modrinth.com/v2/project/" + a2w(FormUrlEncode(project).c_str()) +
@@ -928,7 +935,13 @@ static bool InstallModrinthProjectRecursive(
                 for (uint32_t i = 0; i < values.Size(); ++i) if (w2a(values.GetAt(i).GetString().c_str()) == expected) return true;
                 return false;
             };
-            if (!contains(version.GetNamedArray(L"game_versions"), gameVersion) ||
+            const auto supportsGameVersion = [&]() {
+                for (const std::string& candidate : gameVersionIds) {
+                    if (contains(version.GetNamedArray(L"game_versions"), candidate)) return true;
+                }
+                return false;
+            };
+            if (!supportsGameVersion() ||
                 (!loaderId.empty() && !contains(version.GetNamedArray(L"loaders"), loaderId))) {
                 error = Tr(L"Pinned dependency does not support the selected target"); return false;
             }

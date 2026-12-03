@@ -875,6 +875,28 @@ if (-not $SkipVersionManifests) {
     Write-Host "Skipping extra per-version manifests (-SkipVersionManifests)"
 }
 
+if (-not $SkipVersionManifests) {
+    foreach ($row in $babricTargets) {
+        $targetId = "$($row.minecraftVersion)-babric-$($row.loaderVersion)"
+        $versionModsDir = Join-Path $pkg "runtime\\version-mods\\$targetId"
+        Ensure-Dir $versionModsDir
+
+        # Starac supplies the LWJGL 3.4.0 compatibility facade for Beta 1.7.3.
+        # Its jar-in-jar dependencies include LWJGL, GLFW and Windows natives.
+        $staracVersion = "fBYyB56e"
+        $staracProject = "n9UZ6gzC"
+        $staracRelative = "maven\\modrinth\\$staracProject\\$staracVersion\\$staracProject-$staracVersion.jar"
+        $staracSource = Join-Path $gameDir "libraries\\$staracRelative"
+        $staracUri = "https://api.modrinth.com/maven/maven/modrinth/$staracProject/$staracVersion/$staracProject-$staracVersion.jar"
+        Save-RemoteFile -Uri $staracUri -Path $staracSource
+        if (-not (Test-JarComplete $staracSource)) {
+            throw "Required Starac Babric runtime is missing or invalid: $staracSource"
+        }
+        Copy-Item -LiteralPath $staracSource -Destination (Join-Path $versionModsDir "starac-1.3.2+babric.jar") -Force
+        Write-Host "Packaged Starac 1.3.2+babric for $targetId"
+    }
+}
+
 if (-not $SkipVersionCompat) {
     $versionModsRoot = Join-Path $pkg "runtime\version-mods"
     Ensure-Dir $versionModsRoot

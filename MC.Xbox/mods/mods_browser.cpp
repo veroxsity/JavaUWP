@@ -54,6 +54,7 @@ static std::string ModrinthLoaderId(const std::wstring& loader) {
     // cleanroom runs ordinary 1.12.2 forge mods
     if (l == L"forge" || l == L"cleanroom") return "forge";
     if (l == L"quilt") return "quilt";
+    if (l == L"babric") return "babric";
     if (l == L"vanilla") return "";
     return "fabric";
 }
@@ -134,10 +135,22 @@ static std::string ModrinthLoaderFor(ContentKind kind, const std::string& target
     return targetLoaderId;
 }
 
+static std::vector<std::string> ModrinthGameVersionIds(const std::string& version) {
+    if (version == "26.4-pre-2") return { "26.4-pre-2", "26.4-pre.2" };
+    if (version == "26.4-pre.2") return { "26.4-pre-2", "26.4-pre.2" };
+    return { version };
+}
+
 static std::wstring BuildModrinthSearchUrl(const char* index, int limit, int offset, const std::wstring& query, ContentKind kind, const std::string& gameVersion, const std::string& loaderId) {
     std::string facets = std::string("[[\"project_type:") + ModrinthProjectType(kind) + "\"]";
     if (!loaderId.empty()) facets += ",[\"categories:" + loaderId + "\"]";
-    facets += ",[\"versions:" + gameVersion + "\"]";
+    const std::vector<std::string> versionIds = ModrinthGameVersionIds(gameVersion);
+    facets += ",[";
+    for (size_t i = 0; i < versionIds.size(); ++i) {
+        if (i) facets += ",";
+        facets += "\"versions:" + versionIds[i] + "\"";
+    }
+    facets += "]";
     facets += ",[\"client_side:required\",\"client_side:optional\"]]";
     std::wstring url = L"https://api.modrinth.com/v2/search?limit=" +
         std::to_wstring(limit) +

@@ -16,6 +16,7 @@ if (-not ($preRelease | Where-Object { $_.loader -eq "fabric" -and $_.loaderVers
 }
 
 $build = Get-Content -LiteralPath (Join-Path $root "build.ps1") -Raw
+$validator = Get-Content -LiteralPath (Join-Path $root "scripts\validate-modern-version-matrix.ps1") -Raw
 $manifest = Get-Content -LiteralPath (Join-Path $root "scripts\new-download-manifest.ps1") -Raw
 $common = Get-Content -LiteralPath (Join-Path $root "scripts\common.ps1") -Raw
 $loaderCommon = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\loader_common.cpp") -Raw
@@ -31,6 +32,7 @@ $nativeManager = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runti
 if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
 }
+    $validator -notmatch 'starac-1\.3\.2\+babric\.jar' -or
 if (-not $build.Contains('$staracVersion = "fBYyB56e"') -or
     -not $build.Contains('$staracProject = "n9UZ6gzC"') -or
     $nativeManager -notmatch 'starac-1\.3\.2\+babric\.jar' -or

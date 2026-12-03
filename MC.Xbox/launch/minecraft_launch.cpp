@@ -870,6 +870,8 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const std::wstring& gameDir,
     const std::wstring& assetsDir,
     const std::wstring& nativesDir,
+    bool requiresGlfw,
+    bool requiresSdl3,
     const std::wstring& bundledModsDir,
     const std::wstring& userModsDir,
     const std::wstring& clientJar,
@@ -961,21 +963,20 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     const std::wstring lwjglTmpDir = exeDir + L"\\tmp";
     const std::wstring launcherOverrideDir = gameDir + L"\\launcher-overrides";
     const std::wstring packagedNativesDir = packageDir + L"\\natives";
-    // Minecraft 26.3+ requires SDL3 alongside LWJGL/GLFW. Do not select a
-    // native directory that has the older pair but is missing SDL3.dll.
-    const bool requiresSdl3 = loaderId == LoaderId::Cleanroom || CompareVersionNumbers(w2a(minecraftVersion), "26.3") >= 0;
+    // Native requirements come from this target's download manifest. Legacy LWJGL2
+    // versions (including Beta 1.7.3 and 1.12.2) do not require GLFW or SDL3.
     const bool suppliedNativesReady =
         GetFileAttributesW((nativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
+        (!requiresGlfw || GetFileAttributesW((nativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresSdl3 || GetFileAttributesW((nativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const bool packagedNativesReady =
         GetFileAttributesW((packagedNativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((packagedNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
+        (!requiresGlfw || GetFileAttributesW((packagedNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresSdl3 || GetFileAttributesW((packagedNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const std::wstring lwjglNativeDir =
         suppliedNativesReady ? nativesDir :
         (packagedNativesReady ? packagedNativesDir : nativesDir);
-    const std::wstring lwjglGlfwDll = lwjglNativeDir + L"\\glfw.dll";
+    const std::wstring lwjglGlfwDll = requiresGlfw ? lwjglNativeDir + L"\\glfw.dll" : std::wstring();
     if (requiresSdl3) {
         const std::wstring sdl3Path = lwjglNativeDir + L"\\SDL3.dll";
         if (GetFileAttributesW(sdl3Path.c_str()) == INVALID_FILE_ATTRIBUTES) {

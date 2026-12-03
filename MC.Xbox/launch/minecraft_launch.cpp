@@ -1318,16 +1318,36 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         WriteLogF(L"jvm_args.txt not present at %s, using built in options only", jvmArgsPath.c_str());
     }
 
-    std::vector<std::string> appArgs = {
-        "--username", authConfig.username,
-        "--version", w2a(launchVersion),
-        "--gameDir", w2a(fwd(gameDir)),
-        "--assetsDir", w2a(fwd(assetsDir)),
-        "--assetIndex", w2a(assetIndex),
-        "--uuid", authConfig.uuid,
-        "--accessToken", authConfig.accessToken,
-        "--versionType", "release"
-    };
+    std::vector<std::string> appArgs;
+    if (_wcsicmp(minecraftVersion.c_str(), L"b1.7.3") == 0) {
+        // Beta 1.7.3's official version metadata uses positional username/session
+        // arguments rather than the modern --username/--accessToken options.
+        const std::string legacySession = authConfig.accessToken.empty() || authConfig.uuid.empty()
+            ? "0"
+            : "token:" + authConfig.accessToken + ":" + authConfig.uuid;
+        std::wstring legacyAssetsDir = assetsDir + L"\\virtual\\legacy";
+        if (GetFileAttributesW(legacyAssetsDir.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            legacyAssetsDir = assetsDir;
+        }
+        appArgs = {
+            authConfig.username,
+            legacySession,
+            "--gameDir", w2a(fwd(gameDir)),
+            "--assetsDir", w2a(fwd(legacyAssetsDir))
+        };
+        WriteLogF(L"Using Beta 1.7.3 legacy argument layout; assets=%s", legacyAssetsDir.c_str());
+    } else {
+        appArgs = {
+            "--username", authConfig.username,
+            "--version", w2a(launchVersion),
+            "--gameDir", w2a(fwd(gameDir)),
+            "--assetsDir", w2a(fwd(assetsDir)),
+            "--assetIndex", w2a(assetIndex),
+            "--uuid", authConfig.uuid,
+            "--accessToken", authConfig.accessToken,
+            "--versionType", "release"
+        };
+    }
     for (const std::wstring& arg : extraGameArgs) {
         appArgs.push_back(w2a(expandLaunchArg(arg)));
     }

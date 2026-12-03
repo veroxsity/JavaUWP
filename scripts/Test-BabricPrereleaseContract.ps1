@@ -35,10 +35,11 @@ if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTarg
 if (-not $build.Contains('$staracVersion = "fBYyB56e"') -or
     -not $build.Contains('$staracProject = "n9UZ6gzC"') -or
     $nativeManager -notmatch 'starac-1\.3\.2\+babric\.jar' -or
-    $nativeManager -notmatch 'usesStaracLwjgl3') {
-    $validator -notmatch 'starac-1\.3\.2\+babric\.jar' -or
+    $nativeManager -notmatch 'usesStaracLwjgl3' -or
+    $validator -notmatch 'starac-1\.3\.2\+babric\.jar') {
     throw "Starac 1.3.2+babric is not bundled or its LWJGL3 native mode is missing."
 }
+
 
 if ($manifest -notmatch 'meta\.babric\.glass-launcher\.net' -or $manifest -notmatch 'Loader -eq "babric"') {
     throw "Babric metadata profile download is not configured."

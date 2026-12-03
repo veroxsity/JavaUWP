@@ -39,6 +39,7 @@ bool RunEmbeddedMinecraft(
     bool requiresSdl3,
     bool requiresJna,
     bool requiresJemalloc,
+    bool usesStaracLwjgl3,
     const std::wstring& bundledModsDir,
     const std::wstring& userModsDir,
     const std::wstring& clientJar,

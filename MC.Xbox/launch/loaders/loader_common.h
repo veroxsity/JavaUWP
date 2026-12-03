@@ -15,6 +15,7 @@ std::wstring MavenPath(
 enum class LoaderId {
     Unknown,
     Fabric,
+    Babric,
     NeoForge,
     Forge,
     Cleanroom,

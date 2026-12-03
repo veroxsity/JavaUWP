@@ -1309,15 +1309,21 @@ bool PrepareTargetNativeDir(
     bool& requiresGlfw,
     bool& requiresSdl3,
     bool& requiresJna,
-    bool& requiresJemalloc) {
+    bool& requiresJemalloc,
+    bool& usesStaracLwjgl3) {
     requiresGlfw = false;
     requiresSdl3 = false;
     requiresJemalloc = false;
     requiresJna = false;
+    usesStaracLwjgl3 = false;
     if (manifestPath.empty() || targetId.empty()) return false;
 
     nativeDir = runtimeRoot + L"\\\\runtime\\\\natives\\\\" + SafePathSegment(targetId);
     const std::wstring packageNativesDir = packageDir + L"\\\\natives";
+    const std::wstring targetModsDir = packageDir + L"\\runtime\\version-mods\\" + SafePathSegment(targetId);
+    const std::wstring staracJar = targetModsDir + L"\\starac-1.3.2+babric.jar";
+    usesStaracLwjgl3 = FileExistsNonEmpty(staracJar);
+    if (usesStaracLwjgl3) requiresGlfw = true;
     const std::wstring markerPath = nativeDir + L"\\\\.native_manifest";
 
     std::vector<DownloadManifestEntry> manifestEntries;
@@ -1357,6 +1363,8 @@ bool PrepareTargetNativeDir(
         L"\nsdl3Required=" + std::to_wstring(requiresSdl3 ? 1 : 0) +
         L"\njemallocRequired=" + std::to_wstring(requiresJemalloc ? 1 : 0) +
         L"\njnaRequired=" + std::to_wstring(requiresJna ? 1 : 0) +
+        L"\\nstaracLwjgl3=" + std::to_wstring(usesStaracLwjgl3 ? 1 : 0) +
+        L"\\nstarac=" + FileStamp(staracJar) +
         L"\nglfw=" + FileStamp(packageNativesDir + L"\\\\glfw.dll") +
         L"\nsdl3=" + FileStamp(packageNativesDir + L"\\\\SDL3.dll") + L"\n";
 
@@ -1409,7 +1417,15 @@ bool PrepareTargetNativeDir(
         }
     }
 
-    const bool hasLwjgl = GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (usesStaracLwjgl3) {
+        // Starac embeds LWJGL 3.4.0 natives; remove the legacy LWJGL2 DLLs extracted above.
+        DeleteFileW((nativeDir + L"\\\\lwjgl.dll").c_str());
+        DeleteFileW((nativeDir + L"\\\\lwjgl64.dll").c_str());
+        DeleteFileW((nativeDir + L"\\\\OpenAL32.dll").c_str());
+        DeleteFileW((nativeDir + L"\\\\OpenAL64.dll").c_str());
+        DeleteFileW((nativeDir + L"\\\\OpenAL.dll").c_str());
+    }
+    const bool hasLwjgl = usesStaracLwjgl3 || GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool hasGlfw = !requiresGlfw ||
         GetFileAttributesW((nativeDir + L"\\\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool hasSdl3 = !requiresSdl3 ||
@@ -1420,8 +1436,8 @@ bool PrepareTargetNativeDir(
         (extractedJna && GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const bool ready = extractedLwjgl && hasLwjgl && hasGlfw && hasSdl3 && hasJemalloc && hasJna;
 
-    WriteLogF(L"Target native check target=%s requiresGLFW=%d requiresSDL3=%d SDL3.dll=%d lwjgl=%d jna=%d jemalloc=%d",
-        targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, 
+    WriteLogF(L"Target native check target=%s requiresGLFW=%d requiresSDL3=%d StaracLWJGL3=%d SDL3.dll=%d lwjgl=%d jna=%d jemalloc=%d",
+        targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, usesStaracLwjgl3 ? 1 : 0, 
         GetFileAttributesW((nativeDir + L"\\\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0,
         hasLwjgl ? 1 : 0,
         GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0,

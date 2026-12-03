@@ -1630,7 +1630,14 @@ static unsigned StartVersionFetch(const ModCard& card, const LaunchTarget& targe
                 }
             }
         } else if (source == ModSource::Modrinth) {
-            const std::string encodedVersions = FormUrlEncode("[\"" + gameVersion + "\"]");
+            const std::vector<std::string> versionIds = ModrinthGameVersionIds(gameVersion);
+            std::string versionsJson = "[";
+            for (size_t i = 0; i < versionIds.size(); ++i) {
+                if (i) versionsJson += ",";
+                versionsJson += "\"" + versionIds[i] + "\"";
+            }
+            versionsJson += "]";
+            const std::string encodedVersions = FormUrlEncode(versionsJson);
             const std::wstring url = L"https://api.modrinth.com/v2/project/" +
                 a2w(FormUrlEncode(w2a(projectId).c_str()).c_str()) + L"/version?" +
                 (loaderId.empty() ? std::wstring() :

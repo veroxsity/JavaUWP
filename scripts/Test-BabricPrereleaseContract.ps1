@@ -24,6 +24,8 @@ $fabric = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\fabr
 $mods = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\mods\mods_browser.cpp") -Raw
 $compat = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\telemetry\compat_feed.cpp") -Raw
 $cleanroom = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\cleanroom.cpp") -Raw
+$nativePrep = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runtime_manager.cpp") -Raw
+$nativeLaunch = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\minecraft_launch.cpp") -Raw
 
 if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
@@ -39,6 +41,11 @@ if ($loaderCommon -notmatch 'L"babric".*LoaderId::Babric' -or $loaderDispatch -n
 if ($common -notmatch '\$lookupIds' -or $manifest -notmatch '\$versionLookupIds' -or
     $mods -notmatch '26\.4-pre-2.*26\.4-pre\.2' -or $compat -notmatch '26\.4-pre\.2') {
     throw "26.4 Pre-Release 2 alias normalization is incomplete."
+}
+
+if ($nativePrep -notmatch 'lwjgl-glfw' -or $nativePrep -notmatch 'lwjgl-sdl' -or
+    $nativeLaunch -notmatch 'bool requiresGlfw' -or $nativeLaunch -match 'loaderId == LoaderId::Cleanroom.*CompareVersionNumbers') {
+    throw "Legacy native requirements are still forced by loader type instead of the version manifest."
 }
 
 if ($cleanroom -notmatch '-Xmx1536M' -or $cleanroom -notmatch 'MaxDirectMemorySize=512M') {

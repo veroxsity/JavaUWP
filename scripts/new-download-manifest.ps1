@@ -377,6 +377,10 @@ function Get-LoaderProfile([string]$Loader, [string]$MinecraftVersion, [string]$
         return Get-Json "https://meta.fabricmc.net/v2/versions/loader/$MinecraftVersion/$LoaderVersion/profile/json"
     }
 
+    if ($Loader -eq "babric") {
+        return Get-Json "https://meta.babric.glass-launcher.net/v2/versions/loader/$MinecraftVersion/$LoaderVersion/profile/json"
+    }
+
     $tmp = Get-LoaderInstallerCacheDir
     Ensure-Dir $tmp
     if ($Loader -eq "forge") {
@@ -602,7 +606,7 @@ if ($Loader -eq "cleanroom") {
 } else {
     Add-MinecraftLibraries $versionJson $entries
 }
-if ($Loader -eq "fabric") {
+if ($Loader -eq "fabric" -or $Loader -eq "babric") {
     Add-FabricLibraries $loaderProfile $entries
     # fabric only, forge and neoforge add their installer's older dupes last and would win here
     $entries = Resolve-LibraryVersionConflicts $entries
@@ -641,7 +645,7 @@ $lines.Add("# MinecraftJavaUWP official download manifest")
 $lines.Add("# minecraftVersion`t$MinecraftVersion")
 $lines.Add("# loader`t$Loader")
 $lines.Add("# loaderVersion`t$LoaderVersion")
-if ($Loader -eq "fabric") {
+if ($Loader -eq "fabric" -or $Loader -eq "babric") {
     $lines.Add("# fabricLoaderVersion`t$LoaderVersion")
 }
 $lines.Add("# assetIndex`t$($versionJson.assetIndex.id)")
@@ -650,7 +654,7 @@ $mainClass = if ($loaderProfile -and $loaderProfile.PSObject.Properties["mainCla
 $jvmArgs = [System.Collections.Generic.List[string]]::new()
 $gameArgs = [System.Collections.Generic.List[string]]::new()
 $argumentsProperty = if ($loaderProfile -and $loaderProfile.PSObject.Properties["arguments"]) { $loaderProfile.PSObject.Properties["arguments"].Value } else { $null }
-if ($argumentsProperty -and $Loader -ne "fabric") {
+if ($argumentsProperty -and $Loader -ne "fabric" -and $Loader -ne "babric") {
     $jvmArgs = Convert-JvmArgsForEmbeddedJvm (Convert-ArgumentArrayToList $argumentsProperty.jvm)
     $gameArgs = Convert-ArgumentArrayToList $argumentsProperty.game
 } elseif ($Loader -eq "cleanroom" -and $loaderProfile.minecraftArguments) {

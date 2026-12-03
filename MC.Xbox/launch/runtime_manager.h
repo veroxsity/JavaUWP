@@ -94,7 +94,8 @@ bool PrepareTargetNativeDir(
     bool& requiresGlfw,
     bool& requiresSdl3,
     bool& requiresJna,
-    bool& requiresJemalloc);
+    bool& requiresJemalloc,
+    bool& usesStaracLwjgl3);
 bool Sha1File(const std::wstring& path, std::string* outHex);
 bool FileMatchesSha1(const std::wstring& path, const std::string& expectedSha1);
 bool DownloadUrlToFile(

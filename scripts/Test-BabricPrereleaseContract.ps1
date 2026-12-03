@@ -6,7 +6,7 @@ $catalog = @(Import-Csv -LiteralPath $catalogPath -Delimiter "`t")
 
 $babric = @($catalog | Where-Object { $_.minecraftVersion -eq "b1.7.3" -and $_.loader -eq "babric" })
 if ($babric.Count -ne 1) { throw "Expected exactly one Beta 1.7.3 Babric target in the catalog." }
-if ($babric[0].loaderVersion -ne "0.20.1") { throw "Beta 1.7.3 must pin Babric Loader 0.20.1." }
+if ($babric[0].loaderVersion -ne "0.18.3") { throw "Beta 1.7.3 must pin the Starac-tested Babric Loader 0.18.3." }
 if ($babric[0].javaRuntime -ne "java21") { throw "Babric Beta 1.7.3 with Starac must select Java 21." }
 if ($babric[0].controllerProvider -ne "none") { throw "Babric must not claim a bundled controller provider." }
 

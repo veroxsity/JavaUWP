@@ -16,7 +16,7 @@ $sourceDir = Join-Path $cacheRoot "src"
 $buildDir = Join-Path $cacheRoot "build"
 $installDir = Join-Path $cacheRoot "install"
 $stampPath = Join-Path $cacheRoot "build.stamp"
-$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0.26100.0|jvm-main-ready-regex-v2"
+$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0.26100.0|jvm-main-ready-embedded-v3"
 
 if (-not $OutputDir) {
     $OutputDir = Join-Path (Get-ConfigPath "BuildDir") "sdl3-uwp"
@@ -50,13 +50,7 @@ $sdlCore = Join-Path $sourceDir "src\SDL.c"
 $sdlText = [IO.File]::ReadAllText($sdlCore)
 $mainReadyPattern = '(?s)#ifdef SDL_MAIN_NEEDED\s+static bool SDL_MainIsReady = false;\s+#else\s+static bool SDL_MainIsReady = true;\s+#endif'
 $newMainReady = @'
-#if defined(SDL_PLATFORM_WINRT)
 static bool SDL_MainIsReady = true;
-#elif defined(SDL_MAIN_NEEDED)
-static bool SDL_MainIsReady = false;
-#else
-static bool SDL_MainIsReady = true;
-#endif
 '@
 $mainReadyMatch = [regex]::Match($sdlText, $mainReadyPattern)
 if ($mainReadyMatch.Success) {

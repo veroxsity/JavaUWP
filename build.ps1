@@ -1137,14 +1137,7 @@ function Build-JavaBaseUwpFilesystemPatch {
         elseif ($fileSource.Contains("int nameMax = fs.getNameMax(dir.getPath());")) { "fs" }
         else { throw "File.java temp-file nameMax patch target not found for $JavaHome." }
     $oldFileLine = "            int nameMax = $fsField.getNameMax(dir.getPath());"
-    $newFileBlock = @"
-            int nameMax;
-            try {
-                nameMax = $fsField.getNameMax(dir.getPath());
-            } catch (Throwable nameMaxFailure) {
-                nameMax = 255;
-            }
-"@
+    $newFileBlock = "            int nameMax;`r`n            try {`r`n                nameMax = $fsField.getNameMax(dir.getPath());`r`n            } catch (Throwable nameMaxFailure) {`r`n                nameMax = 255;`r`n            }"
     if (-not $fileSource.Contains($oldFileLine)) {
         throw "File.java temp-file nameMax patch target not found for $JavaHome."
     }
@@ -1309,11 +1302,7 @@ function Build-JavaDesktopUwpAwtPatch {
     }
 
     $oldDesktopCall = "        getWindowsParameters();"
-    $newDesktopCall = @'
-        if (!Boolean.getBoolean("banditvault.awt.skipDesktopProperties")) {
-            getWindowsParameters();
-        }
-'@
+    $newDesktopCall = "        if (!Boolean.getBoolean(`"banditvault.awt.skipDesktopProperties`")) {`r`n            getWindowsParameters();`r`n        }"
     if (-not $desktopSource.Contains($oldDesktopCall)) {
         throw "WDesktopProperties.java native desktop-properties call target not found for $JavaHome."
     }

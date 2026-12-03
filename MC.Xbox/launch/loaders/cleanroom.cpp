@@ -140,8 +140,7 @@ void CleanroomAdjustClasspath(const LoaderJvmContext& ctx, std::wstring& classPa
 
 void CleanroomAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& vmOptions) {
     (void)ctx;
-    // 1.12 chunk upload buffers outgrow the usual 512M direct memory cap, so some heap moves over to it
-    // Keep heap + direct buffers below the Xbox app-container memory ceiling.
+    // Keep enough direct memory for 1.12 chunk uploads while reserving native headroom for Xbox.
     // The previous 2.5G heap plus 1G direct-memory cap could exhaust the process
     // before LWJGL/GLFW, Mesa and the embedded JVM had room for native allocations.
     vmOptions.push_back("-Xmx1536M");

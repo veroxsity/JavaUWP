@@ -1153,18 +1153,8 @@ function Build-JavaBaseUwpFilesystemPatch {
     [System.IO.File]::WriteAllText($fileSourcePath, $fileSource)
     $javaBasePatchSources += $fileSourcePath
 
-    $oldWindowsPathBlock = @'
-        String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));
-        return createFromNormalizedPath(getFileSystem(), rp);
-'@
-    $newWindowsPathBlock = @'
-        try {
-            String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));
-            return createFromNormalizedPath(getFileSystem(), rp);
-        } catch (IOException realPathFailure) {
-            return (WindowsPath)toAbsolutePath().normalize();
-        }
-'@
+    $oldWindowsPathBlock = "        String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));`r`n        return createFromNormalizedPath(getFileSystem(), rp);`r`n"
+    $newWindowsPathBlock = "        try {`r`n            String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));`r`n            return createFromNormalizedPath(getFileSystem(), rp);`r`n        } catch (IOException realPathFailure) {`r`n            return (WindowsPath)toAbsolutePath().normalize();`r`n        }`r`n"
     if (-not $windowsPathSource.Contains($oldWindowsPathBlock)) {
         throw "WindowsPath.java realpath patch target not found for $JavaHome."
     }
@@ -1237,16 +1227,7 @@ function Build-JavaZipfsRealpathPatch {
     $providerSource = $providerSource.Replace("PrivilegedExceptionAction<Path> action = tempPath::toRealPath;", "PrivilegedExceptionAction<Path> action = () -> safeRealPath(tempPath);")
     $providerSource = $providerSource.Replace("path.toRealPath()", "safeRealPath(path)")
 
-    $helper = @'
-    private static Path safeRealPath(Path path) throws IOException {
-        try {
-            return path.toRealPath();
-        } catch (IOException realPathFailure) {
-            return path.toAbsolutePath().normalize();
-        }
-    }
-
-'@
+    $helper = "    private static Path safeRealPath(Path path) throws IOException {`r`n        try {`r`n            return path.toRealPath();`r`n        } catch (IOException realPathFailure) {`r`n            return path.toAbsolutePath().normalize();`r`n        }`r`n    }`r`n`r`n"
     $insertAfter = "    }`r`n`r`n    @Override`r`n    public FileSystem newFileSystem"
     if (-not $providerSource.Contains($insertAfter)) {
         $insertAfter = "    }`n`n    @Override`n    public FileSystem newFileSystem"

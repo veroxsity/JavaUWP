@@ -14,6 +14,7 @@ void LoaderFinalizeVersionInfo(
     const LaunchTarget& defaultTarget) {
     switch (ParseLoaderId(target.loader)) {
     case LoaderId::Fabric:
+    case LoaderId::Babric:
         FabricFinalizeVersionInfo(info, target, packageDir, defaultTarget);
         break;
     case LoaderId::NeoForge:
@@ -43,14 +44,14 @@ void LoaderBeforeLaunch(const LoaderPreLaunchContext& ctx) {
 
 std::wstring LoaderDefaultMainClass(LoaderId loader, const std::wstring& mainClassName) {
     if (!mainClassName.empty()) return mainClassName;
-    if (loader == LoaderId::Fabric) {
+    if (loader == LoaderId::Fabric || loader == LoaderId::Babric) {
         return L"net.fabricmc.loader.impl.launch.knot.KnotClient";
     }
     return mainClassName;
 }
 
 const wchar_t* LoaderTailLogLabel(LoaderId loader) {
-    return loader == LoaderId::Fabric ? L"fabric-loader.log" : L"forge-loader.log";
+    return (loader == LoaderId::Fabric || loader == LoaderId::Babric) ? L"fabric-loader.log" : L"forge-loader.log";
 }
 
 void LoaderAdjustClasspath(const LoaderJvmContext& ctx, std::wstring& classPath, LoaderJvmSetupResult& result) {
@@ -67,6 +68,7 @@ void LoaderAdjustClasspath(const LoaderJvmContext& ctx, std::wstring& classPath,
 void LoaderAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& vmOptions) {
     switch (ctx.loader) {
     case LoaderId::Fabric:
+    case LoaderId::Babric:
         FabricAddJvmOptions(ctx, vmOptions);
         break;
     case LoaderId::NeoForge:

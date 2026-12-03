@@ -1173,7 +1173,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     vmOptionStorage.push_back("-Djna.nosys=true");
     vmOptionStorage.push_back("-Djna.nounpack=true");
     vmOptionStorage.push_back("-Djna.boot.library.name=jnidispatch");
-    vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(nativesDir)));
+    vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(lwjglNativeDir)));
     vmOptionStorage.push_back("-Djava.library.path=" + w2a(fwd(lwjglNativeDir)));
     vmOptionStorage.push_back("-Dorg.lwjgl.librarypath=" + w2a(fwd(lwjglNativeDir)));
     if (requiresSdl3) {
@@ -1191,9 +1191,12 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         vmOptionStorage.push_back("-Djna.debug_load.jna=true");
     }
     vmOptionStorage.push_back("-Dorg.lwjgl.system.SharedLibraryExtractDirectory=" + w2a(fwd(lwjglTmpDir)));
-    vmOptionStorage.push_back("-Dorg.lwjgl.glfw.libname=" + w2a(fwd(lwjglGlfwDll)));
-    WriteLogF(L"LWJGL native directory: %s", lwjglNativeDir.c_str());
-    WriteLogF(L"LWJGL GLFW library forced: %s", lwjglGlfwDll.c_str());
+    if (requiresGlfw) {
+        vmOptionStorage.push_back("-Dorg.lwjgl.glfw.libname=" + w2a(fwd(lwjglGlfwDll)));
+        WriteLogF(L"LWJGL GLFW library forced: %s", lwjglGlfwDll.c_str());
+    }
+    WriteLogF(L"LWJGL native directory: %s (GLFW=%d SDL3=%d)",
+        lwjglNativeDir.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0);
     std::wstring graphicsRuntime = GetEnvVarString(L"MC_GRAPHICS_RUNTIME");
     if (graphicsRuntime.empty()) {
         graphicsRuntime = L"mesa";

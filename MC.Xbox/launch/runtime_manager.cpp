@@ -1347,6 +1347,10 @@ bool PrepareTargetNativeDir(
         }
     }
 
+    std::vector<std::wstring> lwjglNativeJars;
+    std::vector<std::wstring> jnaJars;
+    CollectManifestNativeSources(manifestPath, runtimeRoot, lwjglNativeJars, jnaJars, requiresSdl3);
+    requiresJna = !jnaJars.empty();
     const std::wstring marker =
         L"nativeVersion=6\nmanifest=" + FileStamp(manifestPath) +
         L"\nglfwRequired=" + std::to_wstring(requiresGlfw ? 1 : 0) +
@@ -1356,10 +1360,6 @@ bool PrepareTargetNativeDir(
         L"\nglfw=" + FileStamp(packageNativesDir + L"\\\\glfw.dll") +
         L"\nsdl3=" + FileStamp(packageNativesDir + L"\\\\SDL3.dll") + L"\n";
 
-    std::vector<std::wstring> lwjglNativeJars;
-    std::vector<std::wstring> jnaJars;
-    CollectManifestNativeSources(manifestPath, runtimeRoot, lwjglNativeJars, jnaJars, requiresSdl3);
-    requiresJna = !jnaJars.empty();
     const bool hasRequiredGlfw = !requiresGlfw ||
         GetFileAttributesW((nativeDir + L"\\\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool hasRequiredSdl3 = !requiresSdl3 ||

@@ -772,8 +772,10 @@ public:
         std::wstring nativesDir;
         bool requiresGlfw = false;
         bool requiresSdl3 = false;
+        bool requiresJna = false;
+        bool requiresJemalloc = false;
         if (PrepareTargetNativeDir(effManifestPath, exeDir, packageDir, versionInfo.targetId,
-                targetNativesDir, requiresGlfw, requiresSdl3)) {
+                targetNativesDir, requiresGlfw, requiresSdl3, requiresJna, requiresJemalloc)) {
             nativesDir = targetNativesDir;
         } else {
             const bool packagedNativeFallback =
@@ -912,6 +914,8 @@ public:
                     nativesDir,
                     requiresGlfw,
                     requiresSdl3,
+                    requiresJna,
+                    requiresJemalloc,
                     bundledModsDir,
                     userModsDir,
                     clientJar,

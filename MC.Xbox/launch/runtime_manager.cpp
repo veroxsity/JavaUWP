@@ -1326,11 +1326,15 @@ bool PrepareTargetNativeDir(
             std::wstring relative = entry.relativePath;
             std::replace(relative.begin(), relative.end(), L'\\\\', L'/');
             for (wchar_t& ch : relative) ch = static_cast<wchar_t>(towlower(ch));
-            if (relative.find(L"/org/lwjgl/lwjgl-glfw/") != std::wstring::npos ||
-                relative.find(L"/org/lwjgl/glfw/") != std::wstring::npos) {
+            const bool isWindowsNativeJar =
+                relative.find(L"-natives-windows.jar") != std::wstring::npos;
+            if (isWindowsNativeJar &&
+                (relative.find(L"/org/lwjgl/lwjgl-glfw/") != std::wstring::npos ||
+                 relative.find(L"/org/lwjgl/glfw/") != std::wstring::npos)) {
                 requiresGlfw = true;
             }
-            if (relative.find(L"/org/lwjgl/lwjgl-jemalloc/") != std::wstring::npos) {
+            if (isWindowsNativeJar &&
+                relative.find(L"/org/lwjgl/lwjgl-jemalloc/") != std::wstring::npos) {
                 requiresJemalloc = true;
             }
             if (relative.find(L"/net/java/dev/jna/jna/") != std::wstring::npos) {

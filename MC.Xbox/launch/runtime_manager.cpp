@@ -1434,7 +1434,7 @@ bool PrepareTargetNativeDir(
         GetFileAttributesW((nativeDir + L"\\\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool hasJna = !requiresJna ||
         (extractedJna && GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
-    const bool ready = extractedLwjgl && hasLwjgl && hasGlfw && hasSdl3 && hasJemalloc && hasJna;
+    const bool ready = (usesStaracLwjgl3 || extractedLwjgl) && hasLwjgl && hasGlfw && hasSdl3 && hasJemalloc && hasJna;
 
     WriteLogF(L"Target native check target=%s requiresGLFW=%d requiresSDL3=%d StaracLWJGL3=%d SDL3.dll=%d lwjgl=%d jna=%d jemalloc=%d",
         targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, usesStaracLwjgl3 ? 1 : 0, 

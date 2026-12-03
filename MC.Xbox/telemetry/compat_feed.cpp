@@ -187,6 +187,17 @@ bool Matches(const std::wstring& field, const std::wstring& actual) {
     return field == ToLowerW(actual);
 }
 
+std::wstring CanonicalMinecraftVersion(std::wstring version) {
+    version = ToLowerW(version);
+    if (version == L"26.4-pre.2") return L"26.4-pre-2";
+    return version;
+}
+
+bool MatchesMinecraftVersion(const std::wstring& field, const std::wstring& actual) {
+    if (field == kAny) return true;
+    return CanonicalMinecraftVersion(field) == CanonicalMinecraftVersion(actual);
+}
+
 }
 
 void RefreshAsync() {
@@ -268,7 +279,7 @@ Flag Lookup(
 
     for (const Entry& entry : g_entries) {
         if (!Matches(entry.modVersion, modVersion)) continue;
-        if (!Matches(entry.mcVersion, mcVersion)) continue;
+        if (!MatchesMinecraftVersion(entry.mcVersion, mcVersion)) continue;
         if (!Matches(entry.loader, loader)) continue;
 
         bool hit = !wantSlug.empty() && wantSlug == entry.slug;

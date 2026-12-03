@@ -819,16 +819,27 @@ function Test-VersionManifestContract {
     $lines = @(Get-Content -LiteralPath $Path)
     if ($lines.Count -lt 8) { return $false }
 
-    # Parse tab-separated metadata instead of comparing PowerShell strings
-    # containing adjacent interpolated variables. Exact -contains checks were
-    # rejecting valid manifests on the hosted PowerShell runner.
     $metadata = @{}
     $hasEntryHeader = $false
     $validEntryCount = 0
     foreach ($rawLine in $lines) {
         $line = ([string]$rawLine).TrimStart([char]0xFEFF).Trim()
-        if ($line -match '^#\s*(minecraftVersion|loader|loaderVersion)\s+(.+?)\s*
- -and $columns[3] -match '^https?://') {
+        if ($line -match '^#\\s*(minecraftVersion|loader|loaderVersion)\\s+(.+?)\\s*$') {
+            $metadata[$Matches[1]] = $Matches[2].Trim()
+            continue
+        }
+        if ($line -eq '# path\tsha1\tsize\turl') {
+            $hasEntryHeader = $true
+            continue
+        }
+        if (-not $line -or $line.StartsWith('#')) { continue }
+
+        $columns = $line -split "`t", 4
+        if ($columns.Count -eq 4 -and
+            $columns[0] -and
+            $columns[1] -match '^[0-9a-fA-F]{40}$' -and
+            $columns[2] -match '^\\d+$' -and
+            $columns[3] -match '^https?://') {
             $validEntryCount++
         }
     }

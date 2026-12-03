@@ -867,12 +867,28 @@ if (-not $SkipVersionManifests) {
                 -LoaderVersion $lv `
                 -OutputPath $out
         } catch {
+            if ($loader -eq "babric" -or $loader -eq "cleanroom") {
+                throw "Required runtime manifest generation failed for $targetId. Refusing to package an APPX that advertises this version without its manifest. $($_.Exception.Message)"
+            }
             Add-BuildFailure -Stage "Download manifest" -Target $targetId -Reason $_.Exception.Message
             if (Test-Path $out) { Remove-Item -Force $out }
         }
     }
 } else {
+    if ($babricTargets.Count -gt 0 -or $cleanroomTargets.Count -gt 0) {
+        throw "-SkipVersionManifests cannot be used while Babric or Cleanroom versions are present in the catalog; their runtime manifests are mandatory."
+    }
     Write-Host "Skipping extra per-version manifests (-SkipVersionManifests)"
+}
+
+# Never ship a catalog entry whose per-version manifest is absent or empty.
+foreach ($row in @($babricTargets) + @($cleanroomTargets)) {
+    $requiredTargetId = "$($row.minecraftVersion)-$($row.loader.ToLowerInvariant())-$($row.loaderVersion)"
+    $requiredManifest = Join-Path $manifestsDir "$requiredTargetId.tsv"
+    if (-not (Test-Path -LiteralPath $requiredManifest -PathType Leaf) -or
+        (Get-Item -LiteralPath $requiredManifest).Length -le 0) {
+        throw "Required per-version manifest missing or empty for $requiredTargetId. Refusing to create an unusable APPX."
+    }
 }
 
 if (-not $SkipVersionManifests) {

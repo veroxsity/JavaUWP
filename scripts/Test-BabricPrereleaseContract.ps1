@@ -51,6 +51,11 @@ if ($common -notmatch '\$lookupIds' -or $manifest -notmatch '\$versionLookupIds'
     throw "26.4 Pre-Release 2 alias normalization is incomplete."
 }
 
+if ($nativeLaunch -notmatch 'minecraftVersion.c_str\(\), L"b1.7.3"' -or
+    $nativeLaunch -notmatch 'legacySession' -or $nativeLaunch -notmatch 'Using Beta 1.7.3 legacy argument layout') {
+    throw "Beta 1.7.3 positional username/session arguments are missing."
+}
+
 if ($nativePrep -notmatch 'lwjgl-glfw' -or $nativePrep -notmatch 'lwjgl-sdl' -or
     $nativeLaunch -notmatch 'bool requiresGlfw' -or $nativeLaunch -match 'loaderId == LoaderId::Cleanroom.*CompareVersionNumbers') {
     throw "Legacy native requirements are still forced by loader type instead of the version manifest."

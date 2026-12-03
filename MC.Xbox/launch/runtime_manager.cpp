@@ -1307,11 +1307,13 @@ bool PrepareTargetNativeDir(
     const std::wstring& targetId,
     std::wstring& nativeDir,
     bool& requiresGlfw,
-    bool& requiresSdl3) {
+    bool& requiresSdl3,
+    bool& requiresJna,
+    bool& requiresJemalloc) {
     requiresGlfw = false;
     requiresSdl3 = false;
-    bool requiresJemalloc = false;
-    bool requiresJna = false;
+    requiresJemalloc = false;
+    requiresJna = false;
     if (manifestPath.empty() || targetId.empty()) return false;
 
     nativeDir = runtimeRoot + L"\\\\runtime\\\\natives\\\\" + SafePathSegment(targetId);

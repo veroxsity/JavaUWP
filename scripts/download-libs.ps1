@@ -12,7 +12,12 @@ $gameDir = Get-ConfigPath "GameDir"
 $version = if ($MinecraftVersion) { $MinecraftVersion } else { $ProjectConfig.MinecraftVersion }
 
 $manifest = Get-MinecraftVersionManifest
-$v = $manifest.versions | Where-Object { $_.id -eq $version } | Select-Object -First 1
+$versionIds = @($version)
+$parts = $version.Split("-")
+if ($parts.Length -eq 4 -and $parts[2] -eq "pre" -and $parts[3] -match "^[0-9]+$") {
+    $versionIds += "$($parts[0]).$($parts[1])-pre.$($parts[3])"
+}
+$v = $manifest.versions | Where-Object { $versionIds -contains $_.id } | Select-Object -First 1
 if (-not $v) {
     throw "Minecraft version $version not found in manifest."
 }

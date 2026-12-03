@@ -1,0 +1,51 @@
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path -Parent $PSScriptRoot
+$catalogPath = Join-Path $root "config\versions.tsv"
+$catalog = @(Import-Csv -LiteralPath $catalogPath -Delimiter "`t")
+
+$babric = @($catalog | Where-Object { $_.minecraftVersion -eq "b1.7.3" -and $_.loader -eq "babric" })
+if ($babric.Count -ne 1) { throw "Expected exactly one Beta 1.7.3 Babric target in the catalog." }
+if ($babric[0].loaderVersion -ne "0.20.1") { throw "Beta 1.7.3 must pin Babric Loader 0.20.1." }
+if ($babric[0].javaRuntime -ne "java17") { throw "Babric Beta 1.7.3 must select Java 17." }
+if ($babric[0].controllerProvider -ne "none") { throw "Babric must not claim a bundled controller provider." }
+
+$preRelease = @($catalog | Where-Object { $_.minecraftVersion -eq "26.4-pre-2" })
+if (-not ($preRelease | Where-Object { $_.loader -eq "fabric" -and $_.loaderVersion -eq "0.20.1" })) {
+    throw "Canonical 26.4-pre-2 Fabric target is missing."
+}
+
+$build = Get-Content -LiteralPath (Join-Path $root "build.ps1") -Raw
+$manifest = Get-Content -LiteralPath (Join-Path $root "scripts\new-download-manifest.ps1") -Raw
+$common = Get-Content -LiteralPath (Join-Path $root "scripts\common.ps1") -Raw
+$loaderCommon = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\loader_common.cpp") -Raw
+$loaderDispatch = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\loader.cpp") -Raw
+$fabric = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\fabric.cpp") -Raw
+$mods = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\mods\mods_browser.cpp") -Raw
+$compat = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\telemetry\compat_feed.cpp") -Raw
+$cleanroom = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\cleanroom.cpp") -Raw
+
+if ($build -notmatch '\$babricTargets' -or $build -notmatch 'babricTargets.*loaderVersion') {
+    throw "Build pipeline does not include Babric loader artifacts."
+}
+if ($manifest -notmatch 'meta\.babric\.glass-launcher\.net' -or $manifest -notmatch 'Loader -eq "babric"') {
+    throw "Babric metadata profile download is not configured."
+}
+if ($loaderCommon -notmatch 'L"babric".*LoaderId::Babric' -or $loaderDispatch -notmatch 'LoaderId::Babric' -or
+    $fabric -notmatch 'LoaderId::Babric') {
+    throw "Native Babric launch dispatch is incomplete."
+}
+
+if ($common -notmatch '\$lookupIds' -or $manifest -notmatch '\$versionLookupIds' -or
+    $mods -notmatch '26\.4-pre-2.*26\.4-pre\.2' -or $compat -notmatch '26\.4-pre\.2') {
+    throw "26.4 Pre-Release 2 alias normalization is incomplete."
+}
+
+if ($cleanroom -notmatch '-Xmx1536M' -or $cleanroom -notmatch 'MaxDirectMemorySize=512M') {
+    throw "Cleanroom memory limits are not constrained for the Xbox app container."
+}
+if ($cleanroom -match '-Xmx2560M' -or $cleanroom -match 'MaxDirectMemorySize=1G') {
+    throw "Unsafe previous Cleanroom memory limits are still present."
+}
+
+Write-Host "Babric catalog, Babric launch, 26.4-pre-2 alias, and Cleanroom memory contracts passed."

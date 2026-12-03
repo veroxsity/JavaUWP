@@ -56,4 +56,4 @@ b1.7.3	Beta 1.7.3 Babric	babric	0.20.1	java17	experimental	none	Babric Loader 0.
 1.20.1	1.20.1 Forge	forge	47.4.20	java21	experimental	forge	Legacy target retained
 1.19.2	1.19.2 Fabric	fabric	0.19.5	java21	testing	none	Legacy target retained; Fabric Loader upgraded to 0.19.5; bundled controller unavailable; Xbox validation pending
 1.14.2	1.14.2 Fabric	fabric	0.19.5	java21	experimental	fabric	Dedicated legacy controller variant exists; Java 21 UWP runtime; build and Xbox validation pending
-1.12.2	1.12.2 Cleanroom	cleanroom	0.7.16-alpha	current	experimental	cleanroom	Latest Cleanroom 0.7.16-alpha; Java 25 and SDL3 required; Xbox UWP SDL3/GLFW runtime validation pending
+1.12.2	1.12.2 Cleanroom	cleanroom	0.7.16-alpha	current	experimental	cleanroom	Latest Cleanroom 0.7.16-alpha; Java 25; native GLFW/SDL3 requirements are resolved from its download manifest

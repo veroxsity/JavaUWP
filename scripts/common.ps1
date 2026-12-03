@@ -383,7 +383,7 @@ function Get-MinecraftJavaMajorVersion {
 
     try {
         $manifest = Get-MinecraftVersionManifest
-                $lookupIds = @($MinecraftVersion)
+        $lookupIds = @($MinecraftVersion)
         $parts = $MinecraftVersion.Split("-")
         if ($parts.Length -eq 4 -and $parts[2] -eq "pre" -and $parts[3] -match "^[0-9]+$") {
             $lookupIds += "$($parts[0]).$($parts[1])-pre.$($parts[3])"

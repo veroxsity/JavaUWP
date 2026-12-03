@@ -770,15 +770,21 @@ public:
             : versionInfo.manifestPath;
         std::wstring targetNativesDir;
         std::wstring nativesDir;
-        if (PrepareTargetNativeDir(effManifestPath, exeDir, packageDir, versionInfo.targetId, targetNativesDir)) {
+        bool requiresGlfw = false;
+        bool requiresSdl3 = false;
+        if (PrepareTargetNativeDir(effManifestPath, exeDir, packageDir, versionInfo.targetId,
+                targetNativesDir, requiresGlfw, requiresSdl3)) {
             nativesDir = targetNativesDir;
         } else {
-            nativesDir =
+            const bool packagedNativeFallback =
+                (requiresGlfw || requiresSdl3) &&
                 GetFileAttributesW((packageNativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-                GetFileAttributesW((packageNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES
-                    ? packageNativesDir
-                    : localNativesDir;
-            WriteLogF(L"Falling back to default natives for target=%s", versionInfo.targetId.c_str());
+                (!requiresGlfw || GetFileAttributesW((packageNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
+                (!requiresSdl3 || GetFileAttributesW((packageNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
+            nativesDir = packagedNativeFallback ? packageNativesDir : localNativesDir;
+            WriteLogF(L"Falling back to %s natives for target=%s (GLFW=%d SDL3=%d)",
+                packagedNativeFallback ? L"packaged LWJGL3" : L"LocalState legacy",
+                versionInfo.targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0);
         }
         const std::wstring minecraftVersion = versionInfo.minecraftVersion;
         const std::wstring packageRuntimeDir = packageDir + L"\\runtime";
@@ -904,6 +910,8 @@ public:
                     gameDir,
                     assetsDir,
                     nativesDir,
+                    requiresGlfw,
+                    requiresSdl3,
                     bundledModsDir,
                     userModsDir,
                     clientJar,

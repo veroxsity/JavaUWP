@@ -1305,94 +1305,123 @@ bool PrepareTargetNativeDir(
     const std::wstring& runtimeRoot,
     const std::wstring& packageDir,
     const std::wstring& targetId,
-    std::wstring& nativeDir) {
+    std::wstring& nativeDir,
+    bool& requiresGlfw,
+    bool& requiresSdl3) {
+    requiresGlfw = false;
+    requiresSdl3 = false;
+    bool requiresJemalloc = false;
+    bool requiresJna = false;
     if (manifestPath.empty() || targetId.empty()) return false;
 
-    nativeDir = runtimeRoot + L"\\runtime\\natives\\" + SafePathSegment(targetId);
-    const std::wstring packageNativesDir = packageDir + L"\\natives";
-    const std::wstring markerPath = nativeDir + L"\\.native_manifest";
-    const std::wstring marker = L"nativeVersion=5\nmanifest=" + FileStamp(manifestPath) +
-        L"\nglfw=" + FileStamp(packageNativesDir + L"\\glfw.dll") +
-        L"\nsdl3=" + FileStamp(packageNativesDir + L"\\SDL3.dll") + L"\n";
+    nativeDir = runtimeRoot + L"\\\\runtime\\\\natives\\\\" + SafePathSegment(targetId);
+    const std::wstring packageNativesDir = packageDir + L"\\\\natives";
+    const std::wstring markerPath = nativeDir + L"\\\\.native_manifest";
 
     std::vector<DownloadManifestEntry> manifestEntries;
-    bool requiresSdl3 = false;
     if (ReadDownloadManifest(manifestPath, manifestEntries)) {
         for (const auto& entry : manifestEntries) {
             std::wstring relative = entry.relativePath;
-            std::replace(relative.begin(), relative.end(), L'\\', L'/');
+            std::replace(relative.begin(), relative.end(), L'\\\\', L'/');
             for (wchar_t& ch : relative) ch = static_cast<wchar_t>(towlower(ch));
+            if (relative.find(L"/org/lwjgl/lwjgl-glfw/") != std::wstring::npos ||
+                relative.find(L"/org/lwjgl/glfw/") != std::wstring::npos) {
+                requiresGlfw = true;
+            }
+            if (relative.find(L"/org/lwjgl/lwjgl-jemalloc/") != std::wstring::npos) {
+                requiresJemalloc = true;
+            }
+            if (relative.find(L"/net/java/dev/jna/jna/") != std::wstring::npos) {
+                requiresJna = true;
+            }
             if (relative.find(L"/org/lwjgl/lwjgl-sdl/") != std::wstring::npos &&
                 relative.find(L"-natives-windows.jar") != std::wstring::npos) {
                 requiresSdl3 = true;
-                break;
             }
         }
     }
 
+    const std::wstring marker =
+        L"nativeVersion=6\\nmanifest=" + FileStamp(manifestPath) +
+        L"\\nglfwRequired=" + std::to_wstring(requiresGlfw ? 1 : 0) +
+        L"\\nsdl3Required=" + std::to_wstring(requiresSdl3 ? 1 : 0) +
+        L"\\njemallocRequired=" + std::to_wstring(requiresJemalloc ? 1 : 0) +
+        L"\\njnaRequired=" + std::to_wstring(requiresJna ? 1 : 0) +
+        L"\\nglfw=" + FileStamp(packageNativesDir + L"\\\\glfw.dll") +
+        L"\\nsdl3=" + FileStamp(packageNativesDir + L"\\\\SDL3.dll") + L"\\n";
+
+    std::vector<std::wstring> lwjglNativeJars;
+    std::vector<std::wstring> jnaJars;
+    CollectManifestNativeSources(manifestPath, runtimeRoot, lwjglNativeJars, jnaJars, requiresSdl3);
+    requiresJna = !jnaJars.empty();
+    const bool hasRequiredGlfw = !requiresGlfw ||
+        GetFileAttributesW((nativeDir + L"\\\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool hasRequiredSdl3 = !requiresSdl3 ||
-        GetFileAttributesW((nativeDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+        GetFileAttributesW((nativeDir + L"\\\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasRequiredJemalloc = !requiresJemalloc ||
+        GetFileAttributesW((nativeDir + L"\\\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasRequiredJna = !requiresJna ||
+        GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+
     std::wstring existingMarker;
     if (ReadTextFile(markerPath, existingMarker) && existingMarker == marker &&
-        GetFileAttributesW((nativeDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        hasRequiredSdl3) {
+        GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
+        hasRequiredGlfw && hasRequiredSdl3 && hasRequiredJemalloc && hasRequiredJna) {
         return true;
     }
 
     DeleteDirectoryTree(nativeDir);
     EnsureDirectoryTree(nativeDir);
-
-    std::vector<std::wstring> lwjglNativeJars;
-    std::vector<std::wstring> jnaJars;
-    CollectManifestNativeSources(manifestPath, runtimeRoot, lwjglNativeJars, jnaJars, requiresSdl3);
-    WriteLogF(L"Preparing target natives target=%s lwjglNativeJars=%zu jnaJars=%zu",
-        targetId.c_str(), lwjglNativeJars.size(), jnaJars.size());
+    WriteLogF(L"Preparing target natives target=%s lwjglNativeJars=%zu jnaJars=%zu requiresGLFW=%d requiresSDL3=%d requiresJemalloc=%d",
+        targetId.c_str(), lwjglNativeJars.size(), jnaJars.size(),
+        requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, requiresJemalloc ? 1 : 0);
 
     bool extractedLwjgl = false;
     for (const std::wstring& jar : lwjglNativeJars) {
         extractedLwjgl = ExtractDllsFromJar(jar, nativeDir, false) || extractedLwjgl;
     }
 
-    bool extractedJna = false;
+    bool extractedJna = jnaJars.empty();
     for (const std::wstring& jar : jnaJars) {
         extractedJna = ExtractDllsFromJar(jar, nativeDir, true) || extractedJna;
     }
 
-    // Always replace the desktop GLFW extracted from LWJGL's native JAR with the packaged UWP/CoreWindow shim.
-    // CopyFileIfNeeded may keep the JAR's DLL when its timestamp is newer, causing GLFW to load Win32 code on Xbox.
-    if (!CopyFileAlways(packageNativesDir + L"\\glfw.dll", nativeDir + L"\\glfw.dll")) {
-        WriteLogF(L"Could not stage the packaged UWP GLFW shim for target %s", targetId.c_str());
-    } else {
-        WriteLogF(L"Packaged UWP GLFW shim staged for target %s", targetId.c_str());
+    if (requiresGlfw) {
+        // Replace desktop GLFW with the UWP/CoreWindow shim only for targets whose manifest uses GLFW.
+        if (!CopyFileAlways(packageNativesDir + L"\\\\glfw.dll", nativeDir + L"\\\\glfw.dll")) {
+            WriteLogF(L"Could not stage the packaged UWP GLFW shim for target %s", targetId.c_str());
+        } else {
+            WriteLogF(L"Packaged UWP GLFW shim staged for target %s", targetId.c_str());
+        }
     }
-    // SDL3 is a separate UWP runtime, not a DLL inside lwjgl-sdl's native JAR.
-    // Minecraft 26.3+ declares lwjgl-sdl in its manifest, so stage the packaged
-    // SDL3 runtime beside the other LWJGL natives before validating the directory.
-    const std::wstring packagedSdl3 = packageNativesDir + L"\\SDL3.dll";
-    if (GetFileAttributesW(packagedSdl3.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        if (!CopyFileIfNeeded(packagedSdl3, nativeDir + L"\\SDL3.dll")) {
+
+    if (requiresSdl3) {
+        const std::wstring packagedSdl3 = packageNativesDir + L"\\\\SDL3.dll";
+        if (GetFileAttributesW(packagedSdl3.c_str()) != INVALID_FILE_ATTRIBUTES &&
+            !CopyFileIfNeeded(packagedSdl3, nativeDir + L"\\\\SDL3.dll")) {
             WriteLogF(L"Could not stage SDL3.dll for target %s", targetId.c_str());
         }
     }
 
-    const bool hasSdl3 = GetFileAttributesW((nativeDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
-    const bool ready =
-        extractedLwjgl &&
-        extractedJna &&
-        GetFileAttributesW((nativeDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesW((nativeDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
-        (!requiresSdl3 || hasSdl3);
-    WriteLogF(L"Target native check target=%s requiresSDL3=%d SDL3.dll=%d lwjgl=%d jna=%d",
-        targetId.c_str(), requiresSdl3 ? 1 : 0, hasSdl3 ? 1 : 0,
-        GetFileAttributesW((nativeDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0,
-        GetFileAttributesW((nativeDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0);
+    const bool hasLwjgl = GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasGlfw = !requiresGlfw ||
+        GetFileAttributesW((nativeDir + L"\\\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasSdl3 = !requiresSdl3 ||
+        GetFileAttributesW((nativeDir + L"\\\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasJemalloc = !requiresJemalloc ||
+        GetFileAttributesW((nativeDir + L"\\\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool hasJna = !requiresJna ||
+        (extractedJna && GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
+    const bool ready = extractedLwjgl && hasLwjgl && hasGlfw && hasSdl3 && hasJemalloc && hasJna;
+
+    WriteLogF(L"Target native check target=%s requiresGLFW=%d requiresSDL3=%d SDL3.dll=%d lwjgl=%d jna=%d jemalloc=%d",
+        targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0, 
+        GetFileAttributesW((nativeDir + L"\\\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0,
+        hasLwjgl ? 1 : 0,
+        GetFileAttributesW((nativeDir + L"\\\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0,
+        GetFileAttributesW((nativeDir + L"\\\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES ? 1 : 0);
     if (requiresSdl3 && !hasSdl3) {
-        WriteLogF(L"Required LWJGL SDL3 native was not extracted for %s from its version manifest", targetId.c_str());
+        WriteLogF(L"Required LWJGL SDL3 native was not staged for %s from its version manifest", targetId.c_str());
     }
     if (ready) {
         WriteTextFile(markerPath, marker);

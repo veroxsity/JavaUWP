@@ -90,7 +90,9 @@ bool PrepareTargetNativeDir(
     const std::wstring& runtimeRoot,
     const std::wstring& packageDir,
     const std::wstring& targetId,
-    std::wstring& nativeDir);
+    std::wstring& nativeDir,
+    bool& requiresGlfw,
+    bool& requiresSdl3);
 bool Sha1File(const std::wstring& path, std::string* outHex);
 bool FileMatchesSha1(const std::wstring& path, const std::string& expectedSha1);
 bool DownloadUrlToFile(

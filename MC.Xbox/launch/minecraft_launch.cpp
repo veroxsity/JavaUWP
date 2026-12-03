@@ -874,6 +874,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     bool requiresSdl3,
     bool requiresJna,
     bool requiresJemalloc,
+    bool usesStaracLwjgl3,
     const std::wstring& bundledModsDir,
     const std::wstring& userModsDir,
     const std::wstring& clientJar,
@@ -968,13 +969,13 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
     // Native requirements come from this target's download manifest. Legacy LWJGL2
     // versions (including Beta 1.7.3 and 1.12.2) do not require GLFW or SDL3.
     const bool suppliedNativesReady =
-        GetFileAttributesW((nativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
+        (usesStaracLwjgl3 || GetFileAttributesW((nativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresGlfw || GetFileAttributesW((nativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresSdl3 || GetFileAttributesW((nativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresJna || GetFileAttributesW((nativesDir + L"\\jnidispatch.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresJemalloc || GetFileAttributesW((nativesDir + L"\\jemalloc.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
     const bool packagedNativesReady =
-        (requiresGlfw || requiresSdl3) &&
+        !usesStaracLwjgl3 && (requiresGlfw || requiresSdl3) &&
         GetFileAttributesW((packagedNativesDir + L"\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
         (!requiresGlfw || GetFileAttributesW((packagedNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         (!requiresSdl3 || GetFileAttributesW((packagedNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
@@ -1190,7 +1191,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         vmOptionStorage.push_back("-Djna.boot.library.path=" + w2a(fwd(lwjglNativeDir)));
     }
     vmOptionStorage.push_back("-Djava.library.path=" + w2a(fwd(lwjglNativeDir)));
-    vmOptionStorage.push_back("-Dorg.lwjgl.librarypath=" + w2a(fwd(lwjglNativeDir)));
+    if (!usesStaracLwjgl3) vmOptionStorage.push_back("-Dorg.lwjgl.librarypath=" + w2a(fwd(lwjglNativeDir)));
     if (requiresSdl3) {
         const std::wstring sdl3Dll = lwjglNativeDir + L"\\SDL3.dll";
         // LWJGL 3 reads this property to override the SDL shared-library path.

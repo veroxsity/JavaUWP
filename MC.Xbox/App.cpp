@@ -784,9 +784,10 @@ public:
                 (!requiresGlfw || GetFileAttributesW((packageNativesDir + L"\\glfw.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
                 (!requiresSdl3 || GetFileAttributesW((packageNativesDir + L"\\SDL3.dll").c_str()) != INVALID_FILE_ATTRIBUTES);
             nativesDir = packagedNativeFallback ? packageNativesDir : localNativesDir;
-            WriteLogF(L"Falling back to %s natives for target=%s (GLFW=%d SDL3=%d)",
+            WriteLogF(L"Falling back to %s natives for target=%s (GLFW=%d SDL3=%d JNA=%d jemalloc=%d)",
                 packagedNativeFallback ? L"packaged LWJGL3" : L"LocalState legacy",
-                versionInfo.targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0);
+                versionInfo.targetId.c_str(), requiresGlfw ? 1 : 0, requiresSdl3 ? 1 : 0,
+                requiresJna ? 1 : 0, requiresJemalloc ? 1 : 0);
         }
         const std::wstring minecraftVersion = versionInfo.minecraftVersion;
         const std::wstring packageRuntimeDir = packageDir + L"\\runtime";

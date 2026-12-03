@@ -32,11 +32,11 @@ $nativeManager = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runti
 if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
 }
-    $validator -notmatch 'starac-1\.3\.2\+babric\.jar' -or
 if (-not $build.Contains('$staracVersion = "fBYyB56e"') -or
     -not $build.Contains('$staracProject = "n9UZ6gzC"') -or
     $nativeManager -notmatch 'starac-1\.3\.2\+babric\.jar' -or
     $nativeManager -notmatch 'usesStaracLwjgl3') {
+    $validator -notmatch 'starac-1\.3\.2\+babric\.jar' -or
     throw "Starac 1.3.2+babric is not bundled or its LWJGL3 native mode is missing."
 }
 

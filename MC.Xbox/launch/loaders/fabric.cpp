@@ -25,7 +25,8 @@ void FabricFinalizeVersionInfo(
 
     info.supported = !info.manifestPath.empty() &&
         !info.assetIndex.empty() && !info.launchVersion.empty() &&
-        !info.mainClass.empty() && !info.loaderJar.empty() && !info.bundledModsDir.empty();
+        !info.mainClass.empty() && !info.loaderJar.empty() &&
+        (IsLoader(target.loader, LoaderId::Babric) || !info.bundledModsDir.empty());
 }
 
 void FabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& vmOptions) {

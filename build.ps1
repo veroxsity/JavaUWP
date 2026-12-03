@@ -458,12 +458,14 @@ if ([string]$ProjectConfig.MinecraftVersion -match '^\s*(\d+)\.(\d+)') {
     $selectedVersionRequiresSdl3 = ($major -gt 26 -or ($major -eq 26 -and $minor -ge 3))
 }
 $packageSdl3ForTarget = $catalogRequiresSdl3 -or $selectedVersionRequiresSdl3
-$sdl3Source = Join-Path $root "sdl3_uwp\\SDL3-UWP.dll"
+$sdl3BuildOutput = Join-Path $buildDir "sdl3-uwp"
+$sdl3Source = Join-Path $sdl3BuildOutput "SDL3.dll"
 if ($packageSdl3ForTarget) {
-    if (-not (Test-Path -LiteralPath $sdl3Source -PathType Leaf)) {
-        throw "Required prebuilt SDL3-UWP.dll not found: $sdl3Source"
+    Write-Host "Building patched SDL3-UWP for the embedded JVM..."
+    & (Join-Path $root "sdl3_uwp\build_sdl3.ps1") -OutputDir $sdl3BuildOutput
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sdl3Source -PathType Leaf)) {
+        throw "Patched SDL3-UWP build did not produce SDL3.dll: $sdl3Source"
     }
-    Write-Host "Using prebuilt SDL3-UWP.dll; no SDL3 compilation."
 }
 
 Write-Host "=== Building Xbox compatibility mod ==="

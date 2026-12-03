@@ -25,7 +25,7 @@ $mods = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\mods\mods_browser.cpp
 $compat = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\telemetry\compat_feed.cpp") -Raw
 $cleanroom = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\cleanroom.cpp") -Raw
 
-if ($build -notmatch '\$babricTargets' -or $build -notmatch 'babricTargets.*loaderVersion') {
+if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
 }
 if ($manifest -notmatch 'meta\.babric\.glass-launcher\.net' -or $manifest -notmatch 'Loader -eq "babric"') {

@@ -807,6 +807,28 @@ $manifestGenerator = Join-Path $root "scripts\new-download-manifest.ps1"
 $manifestCacheRoot = Join-Path (Get-ConfigPath "StagingDir") "cache\manifests"
 Ensure-Dir $manifestCacheRoot
 
+function Test-VersionManifestContract {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$MinecraftVersion,
+        [Parameter(Mandatory = $true)][string]$Loader,
+        [Parameter(Mandatory = $true)][string]$LoaderVersion
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $lines = @(Get-Content -LiteralPath $Path)
+    if ($lines.Count -lt 8) { return $false }
+    $tab = [char]9
+    foreach ($header in @(
+        "# minecraftVersion$tab$MinecraftVersion",
+        "# loader$tab$Loader",
+        "# loaderVersion$tab$LoaderVersion",
+        "# path$tab" + "sha1$tab" + "size$tab" + "url"
+    )) {
+        if ($lines -notcontains $header) { return $false }
+    }
+    return (@($lines | Where-Object { $_ -and $_[0] -ne '#' }).Count -gt 0)
+}
+
 function Copy-CachedVersionManifest {
     param(
         [Parameter(Mandatory = $true)][string]$MinecraftVersion,
@@ -818,24 +840,33 @@ function Copy-CachedVersionManifest {
     $targetId = "$MinecraftVersion-$Loader-$LoaderVersion"
     $cachePath = Join-Path $manifestCacheRoot "$targetId.tsv"
     $stampPath = "$cachePath.stamp"
-    $stamp = New-BuildStamp `
-        -Values @("download_manifest", $MinecraftVersion, $Loader, $LoaderVersion) `
-        -ContentFiles @($manifestGenerator, (Join-Path $root "scripts\common.ps1"))
+    $stamp = New-BuildStamp -Values @("download_manifest", $MinecraftVersion, $Loader, $LoaderVersion) -ContentFiles @($manifestGenerator, (Join-Path $root "scripts\common.ps1"))
+    $cacheValid = Test-VersionManifestContract -Path $cachePath -MinecraftVersion $MinecraftVersion -Loader $Loader -LoaderVersion $LoaderVersion
+    if ($Loader -eq "babric") { $cacheValid = $false }
 
-    if (Test-BuildStampCurrent -StampPath $stampPath -Stamp $stamp -RequiredOutputs @($cachePath)) {
+    if ($cacheValid -and (Test-BuildStampCurrent -StampPath $stampPath -Stamp $stamp -RequiredOutputs @($cachePath))) {
         Write-Host "Download manifest up to date: $targetId"
     } else {
         Write-Host "Generating download manifest: $targetId"
-        & $manifestGenerator `
-            -MinecraftVersion $MinecraftVersion `
-            -Loader $Loader `
-            -LoaderVersion $LoaderVersion `
-            -OutputPath $cachePath
+        Remove-Item -LiteralPath $cachePath,$stampPath -Force -ErrorAction SilentlyContinue
+        $manifestArgs = @{
+            MinecraftVersion = $MinecraftVersion
+            Loader = $Loader
+            LoaderVersion = $LoaderVersion
+            OutputPath = $cachePath
+        }
+        & $manifestGenerator @manifestArgs
+        if (-not (Test-VersionManifestContract -Path $cachePath -MinecraftVersion $MinecraftVersion -Loader $Loader -LoaderVersion $LoaderVersion)) {
+            throw "Generated download manifest failed validation for $targetId; refusing to package a catalog entry without a usable manifest."
+        }
         Set-BuildStamp -StampPath $stampPath -Stamp $stamp
     }
 
     Ensure-Dir (Split-Path $OutputPath -Parent)
     Copy-Item -LiteralPath $cachePath -Destination $OutputPath -Force
+    if (-not (Test-VersionManifestContract -Path $OutputPath -MinecraftVersion $MinecraftVersion -Loader $Loader -LoaderVersion $LoaderVersion)) {
+        throw "Packaged download manifest failed validation for $targetId at $OutputPath."
+    }
 }
 
 $defaultDownloadManifest = Join-Path $pkg "download_manifest.tsv"

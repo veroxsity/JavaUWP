@@ -138,9 +138,18 @@ function Test-LibraryAllowed($Library) {
             if ($rule.os.arch -and $rule.os.arch -notin @("x64", "amd64")) {
                 $applies = $false
             }
-            # ignoring an unhandled os.version rule would put the wrong libraries on the classpath
+            # Minecraft version rules are regular expressions evaluated against
+            # the target Windows version. Use the Xbox/UWP target OS version so
+            # legacy macOS-only rules (for example ^10\\.5\\.\\d$) are excluded.
             if ($rule.os.version) {
-                throw "Library $($Library.name) has an os.version rule ($($rule.os.version)), which is not implemented."
+                $targetWindowsVersion = "10.0.26100"
+                try {
+                    if (-not [regex]::IsMatch($targetWindowsVersion, [string]$rule.os.version)) {
+                        $applies = $false
+                    }
+                } catch {
+                    throw "Invalid os.version regex '$($rule.os.version)' in library $($Library.name): $($_.Exception.Message)"
+                }
             }
         }
 

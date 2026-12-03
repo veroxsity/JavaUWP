@@ -1363,8 +1363,8 @@ bool PrepareTargetNativeDir(
         L"\nsdl3Required=" + std::to_wstring(requiresSdl3 ? 1 : 0) +
         L"\njemallocRequired=" + std::to_wstring(requiresJemalloc ? 1 : 0) +
         L"\njnaRequired=" + std::to_wstring(requiresJna ? 1 : 0) +
-        L"\\nstaracLwjgl3=" + std::to_wstring(usesStaracLwjgl3 ? 1 : 0) +
-        L"\\nstarac=" + FileStamp(staracJar) +
+        L"\nstaracLwjgl3=" + std::to_wstring(usesStaracLwjgl3 ? 1 : 0) +
+        L"\nstarac=" + FileStamp(staracJar) +
         L"\nglfw=" + FileStamp(packageNativesDir + L"\\\\glfw.dll") +
         L"\nsdl3=" + FileStamp(packageNativesDir + L"\\\\SDL3.dll") + L"\n";
 
@@ -1379,7 +1379,7 @@ bool PrepareTargetNativeDir(
 
     std::wstring existingMarker;
     if (ReadTextFile(markerPath, existingMarker) && existingMarker == marker &&
-        GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES &&
+        (usesStaracLwjgl3 || GetFileAttributesW((nativeDir + L"\\\\lwjgl.dll").c_str()) != INVALID_FILE_ATTRIBUTES) &&
         hasRequiredGlfw && hasRequiredSdl3 && hasRequiredJemalloc && hasRequiredJna) {
         return true;
     }

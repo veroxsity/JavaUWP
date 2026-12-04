@@ -9,10 +9,33 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = $null
 if ($AppxPath) { $zip = [IO.Compression.ZipFile]::OpenRead($AppxPath) }
 try {
+    function Get-AppxEntry([string]$Relative) {
+        if (-not $zip) { return $null }
+        $normalized = $Relative.Replace('\', '/').TrimStart('/')
+        return $zip.Entries | Where-Object {
+            $_.FullName.Replace('\', '/').TrimStart('/') -ieq $normalized
+        } | Select-Object -First 1
+    }
     function Require-Entry([string]$Relative) {
         if ($zip) {
-            $entry = $zip.GetEntry($Relative.Replace('\', '/'))
-            if (-not $entry -or $entry.Length -eq 0) { throw "Package entry missing or empty $Relative" }
+            # MakeAppx and ZIP readers can differ in path casing/normalization.
+            # Resolve entries by normalized, case-insensitive package path.
+            $entry = Get-AppxEntry $Relative
+            if (-not $entry) { throw "Package entry missing $Relative" }
+            if ($entry.Length -le 0) { throw "Package entry is empty $Relative" }
+            if ($Relative.EndsWith('.jar')) {
+                $entryStream = $entry.Open()
+                $memory = [IO.MemoryStream]::new()
+                try {
+                    $entryStream.CopyTo($memory)
+                    if ($memory.Length -le 0) { throw "Packaged JAR payload is empty $Relative" }
+                    $memory.Position = 0
+                    $nested = [IO.Compression.ZipArchive]::new($memory, [IO.Compression.ZipArchiveMode]::Read, $true)
+                    try {
+                        if ($nested.Entries.Count -eq 0) { throw "Packaged JAR has no entries $Relative" }
+                    } finally { $nested.Dispose() }
+                } finally { $entryStream.Dispose(); $memory.Dispose() }
+            }
         } else {
             $path = Join-Path $PackagePath $Relative
             if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {

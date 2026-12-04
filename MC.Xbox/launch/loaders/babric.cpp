@@ -11,6 +11,17 @@ void BabricFinalizeVersionInfo(
     const LaunchTarget& defaultTarget) {
     (void)defaultTarget;
 
+    // Babric's per-version payload is stored beside its manifest. Resolve it
+    // directly from the selected target instead of inheriting a generic mods
+    // directory that may point at runtime/bundled-mods or another version.
+    const std::wstring targetModsDir =
+        packageDir + L"\\\\runtime\\\\version-mods\\\\" + target.targetId;
+    if (GetFileAttributesW(targetModsDir.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        info.bundledModsDir = targetModsDir;
+    } else {
+        info.bundledModsDir.clear();
+    }
+
     // Babric uses Fabric Loader's Knot entry point, but Beta 1.7.3 also
     // requires the separately bundled Starac compatibility bridge.
     const std::wstring packagedLoaderJar =
@@ -27,7 +38,7 @@ void BabricFinalizeVersionInfo(
     info.extraGameArgs.clear();
 
     const bool beta173 = target.minecraftVersion == L"b1.7.3";
-    const std::wstring staracJar = info.bundledModsDir + L"\\\\starac-1.3.2+babric.jar";
+    const std::wstring staracJar = targetModsDir + L"\\\\starac-1.3.2+babric.jar";
     const bool staracReady = !beta173 || FileExistsNonEmpty(staracJar);
 
     info.supported = !info.manifestPath.empty() &&

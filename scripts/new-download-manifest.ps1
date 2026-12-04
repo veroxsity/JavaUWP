@@ -632,10 +632,10 @@ if ($Loader -eq "cleanroom") {
 }
 if ($Loader -eq "fabric" -or $Loader -eq "babric") {
     Add-FabricLibraries $loaderProfile $entries $Loader
+
     if ($Loader -eq "babric") {
-        # Beta 1.7.3 bundles ASM 4.1 in asm-all, while Fabric Loader supplies
-        # ASM 9.x. Both JARs define org.objectweb.asm classes; Knot rejects
-        # the duplicate definitions. Keep ASM 9.x and omit only legacy asm-all.
+        # Beta 1.7.3 bundles ASM 4.1 as asm-all; Fabric Loader needs ASM 9.x.
+        # Knot rejects duplicate org.objectweb.asm classes, so keep modern ASM.
         $hasModernAsm = $false
         foreach ($entry in $entries) {
             if ($entry.Path -match '^game/libraries/org/ow2/asm/asm/9\.[^/]+/asm-9\.[^/]+\.jar$') {
@@ -647,7 +647,7 @@ if ($Loader -eq "fabric" -or $Loader -eq "babric") {
             $keptBabricEntries = [System.Collections.Generic.List[object]]::new()
             foreach ($entry in $entries) {
                 if ($entry.Path -match '^game/libraries/org/ow2/asm/asm-all/[^/]+/asm-all-[^/]+\.jar$') {
-                    Write-Host "Babric ASM conflict: skipping legacy JAR $($entry.Path); keeping Fabric Loader ASM 9.x."
+                    Write-Host "Babric ASM conflict: skipping legacy asm-all JAR $($entry.Path); keeping Fabric Loader ASM 9.x."
                     continue
                 }
                 $keptBabricEntries.Add($entry)
@@ -655,52 +655,10 @@ if ($Loader -eq "fabric" -or $Loader -eq "babric") {
             $entries = $keptBabricEntries
         }
     }
+
     # Resolve same Maven coordinate conflicts after combining vanilla and loader libraries.
     $entries = Resolve-LibraryVersionConflicts $entries
-}
 } elseif ($Loader -eq "forge") {
-    $neoFormVersion = Get-GameArgumentValue $gameArgs "--fml.neoFormVersion"
-    $mcpVersion = Get-GameArgumentValue $gameArgs "--fml.mcpVersion"
-    if ($neoFormVersion) {
-        $lines.Add("# neoFormVersion`t$neoFormVersion")
-    } elseif ($mcpVersion) {
-        $lines.Add("# forgeMcpVersion`t$mcpVersion")
-    }
-    $installToolsVersion = Get-LibraryVersion $installProfile "net.minecraftforge:installertools:"
-    if (-not $installToolsVersion) {
-        $installToolsVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:installertools:"
-    }
-    $jarSplitterVersion = Get-LibraryVersion $installProfile "net.minecraftforge:jarsplitter:"
-    if (-not $jarSplitterVersion) {
-        $jarSplitterVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:jarsplitter:"
-    }
-    $binaryPatcherVersion = Get-LibraryVersion $installProfile "net.minecraftforge:binarypatcher:"
-    if (-not $binaryPatcherVersion) {
-        $binaryPatcherVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:binarypatcher:"
-    }
-    $autoRenamingToolVersion = Get-LibraryVersion $installProfile "net.minecraftforge:AutoRenamingTool:"
-    if (-not $autoRenamingToolVersion) {
-        $autoRenamingToolVersion = Get-LibraryVersion $installProfile "net.neoforged:AutoRenamingTool:"
-    }
-    if ($installToolsVersion) { $lines.Add("# neoForgeInstallToolsVersion`t$installToolsVersion") }
-    if ($jarSplitterVersion) { $lines.Add("# neoForgeJarSplitterVersion`t$jarSplitterVersion") }
-    if ($binaryPatcherVersion) { $lines.Add("# neoForgeBinaryPatcherVersion`t$binaryPatcherVersion") }
-    if ($autoRenamingToolVersion) { $lines.Add("# neoForgeAutoRenamingToolVersion`t$autoRenamingToolVersion") }
-}
-$lines.Add("# path`tsha1`tsize`turl")
-foreach ($entry in $deduped) {
-    $lines.Add("$($entry.Path)`t$($entry.Sha1)`t$($entry.Size)`t$($entry.Url)")
-}
-
-[System.IO.File]::WriteAllLines($OutputPath, $lines, [System.Text.UTF8Encoding]::new($false))
-Write-Host "Wrote $($deduped.Count) download entries to $OutputPath"
-
-        }).Count -gt 0
-        if ($hasModernAsm) {
-            $beforeAsmCount = $entries.Count
-            $keptBabricEntries = [System.Collections.Generic.List[object]]::new()
-            foreach ($entry in $entries) {
-                if ($entry.Path -match '^game/libraries/org/ow2/asm/asm-all/[^/]+/asm-all-[^/]+\.jar elseif ($Loader -eq "forge") {
     Add-LoaderLibraries $loaderProfile $entries "https://maven.minecraftforge.net/"
     if ($installProfile) {
         Add-LoaderLibraries $installProfile $entries "https://maven.minecraftforge.net/"

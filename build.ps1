@@ -832,6 +832,7 @@ function Test-VersionManifestContract {
             $hasEntryHeader = $true
             continue
         }
+        $columns = $line -split "`t", 4
         if ($columns.Count -eq 4 -and
             $columns[0] -and
             $columns[1] -match '^[0-9a-fA-F]{40}$' -and

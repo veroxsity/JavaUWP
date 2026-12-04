@@ -1166,12 +1166,28 @@ function Build-JavaBaseUwpFilesystemPatch {
     [System.IO.File]::WriteAllText($fileSourcePath, $fileSource)
     $javaBasePatchSources += $fileSourcePath
 
-    $oldWindowsPathBlock = "        String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));`r`n        return createFromNormalizedPath(getFileSystem(), rp);"
-    $newWindowsPathBlock = "        try {`r`n            String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));`r`n            return createFromNormalizedPath(getFileSystem(), rp);`r`n        } catch (IOException realPathFailure) {`r`n            return (WindowsPath)toAbsolutePath().normalize();`r`n        }"
-    if (-not $windowsPathSource.Contains($oldWindowsPathBlock)) {
-        throw "WindowsPath.java realpath patch target not found for $JavaHome."
+    # src.zip entries may use LF or CRLF and JDK vendors can vary indentation.
+    # Match the two statements independent of line endings and indentation.
+    $windowsPathPattern = '(?m)^([ \t]*)String rp = WindowsLinkSupport\.getRealPath\(this, Util\.followLinks\(options\)\);\r?\n\1return createFromNormalizedPath\(getFileSystem\(\), rp\);'
+    $windowsPathMatch = [regex]::Match($windowsPathSource, $windowsPathPattern)
+    if (-not $windowsPathMatch.Success) {
+        throw "WindowsPath.java realpath patch target not found for $JavaHome (JDK source layout is unsupported)."
     }
-    $windowsPathSource = $windowsPathSource.Replace($oldWindowsPathBlock, $newWindowsPathBlock)
+    $windowsPathSource = [regex]::Replace(
+        $windowsPathSource,
+        $windowsPathPattern,
+        [System.Text.RegularExpressions.MatchEvaluator]{
+            param($match)
+            $indent = $match.Groups[1].Value
+            return $indent + "try {" + "`n" +
+                $indent + "    String rp = WindowsLinkSupport.getRealPath(this, Util.followLinks(options));" + "`n" +
+                $indent + "    return createFromNormalizedPath(getFileSystem(), rp);" + "`n" +
+                $indent + "} catch (IOException realPathFailure) {" + "`n" +
+                $indent + "    return (WindowsPath)toAbsolutePath().normalize();" + "`n" +
+                $indent + "}"
+        },
+        1
+    )
     $windowsPathSourcePath = Join-Path $javaBasePatchSrcDir "sun\nio\fs\WindowsPath.java"
     [System.IO.File]::WriteAllText($windowsPathSourcePath, $windowsPathSource)
     $javaBasePatchSources += $windowsPathSourcePath

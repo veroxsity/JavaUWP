@@ -204,7 +204,7 @@ function Add-FabricLibraries($FabricProfile, [System.Collections.Generic.List[ob
         # with its LWJGL 3/GLFW compatibility facade. The old Babric LWJGL 2
         # Maven coordinate is no longer published, and must not be staged.
         if ($Loader -eq "babric" -and
-            $library.name -match '^(org\.lwjgl(\.lwjgl)?):lwjgl(_util)?:2\.') {
+            $library.name -match '^org\.lwjgl(\.lwjgl)?:[^:]+:2\.') {
             Write-Host "Skipping replaced legacy LWJGL 2 dependency for Babric: $($library.name)"
             continue
         }

@@ -632,84 +632,32 @@ if ($Loader -eq "cleanroom") {
 }
 if ($Loader -eq "fabric" -or $Loader -eq "babric") {
     Add-FabricLibraries $loaderProfile $entries $Loader
-    # Beta 1.7.3's legacy profile contributes ASM 4.1 as asm-all while
-    # Fabric Loader contributes modern ASM (9.x). Both contain the same
-    # org.objectweb.asm classes, and Knot rejects the duplicate classpath.
-    # Keep the loader's modern ASM and omit the legacy aggregate only for Babric.
     if ($Loader -eq "babric") {
-        $hasModernAsm = @($entries | Where-Object {
-            $_.Path -match '^game/libraries/org/ow2/asm/asm/9\.[^/]+/asm-9\.[^/]+\.jar elseif ($Loader -eq "forge") {
-    Add-LoaderLibraries $loaderProfile $entries "https://maven.minecraftforge.net/"
-    if ($installProfile) {
-        Add-LoaderLibraries $installProfile $entries "https://maven.minecraftforge.net/"
+        # Beta 1.7.3 bundles ASM 4.1 in asm-all, while Fabric Loader supplies
+        # ASM 9.x. Both JARs define org.objectweb.asm classes; Knot rejects
+        # the duplicate definitions. Keep ASM 9.x and omit only legacy asm-all.
+        $hasModernAsm = $false
+        foreach ($entry in $entries) {
+            if ($entry.Path -match '^game/libraries/org/ow2/asm/asm/9\.[^/]+/asm-9\.[^/]+\.jar$') {
+                $hasModernAsm = $true
+                break
+            }
+        }
+        if ($hasModernAsm) {
+            $keptBabricEntries = [System.Collections.Generic.List[object]]::new()
+            foreach ($entry in $entries) {
+                if ($entry.Path -match '^game/libraries/org/ow2/asm/asm-all/[^/]+/asm-all-[^/]+\.jar$') {
+                    Write-Host "Babric ASM conflict: skipping legacy JAR $($entry.Path); keeping Fabric Loader ASM 9.x."
+                    continue
+                }
+                $keptBabricEntries.Add($entry)
+            }
+            $entries = $keptBabricEntries
+        }
     }
-    Add-LoaderInstallerJarEntry $Loader $MinecraftVersion $LoaderVersion $entries
-    $installerJar = Get-LoaderInstallerJarPath $Loader $MinecraftVersion $LoaderVersion
-    if ($installerJar -and (Test-Path $installerJar)) {
-        Add-InstallerMavenEntries $installerJar "https://maven.minecraftforge.net/" $entries
-    }
-} elseif ($Loader -eq "neoforge") {
-    Add-LoaderLibraries $loaderProfile $entries "https://maven.neoforged.net/releases/"
-    if ($installProfile) {
-        Add-LoaderLibraries $installProfile $entries "https://maven.neoforged.net/releases/"
-    }
-    Add-LoaderInstallerJarEntry $Loader $MinecraftVersion $LoaderVersion $entries
-    $installerJar = Get-LoaderInstallerJarPath $Loader $MinecraftVersion $LoaderVersion
-    if ($installerJar -and (Test-Path $installerJar)) {
-        Add-InstallerMavenEntries $installerJar "https://maven.neoforged.net/releases/" $entries
-    }
-    Add-NeoFormArchiveEntry $MinecraftVersion (Get-NeoFormVersionFromProfile $loaderProfile) $entries
+    # Resolve same Maven coordinate conflicts after combining vanilla and loader libraries.
+    $entries = Resolve-LibraryVersionConflicts $entries
 }
-Add-Assets $versionJson $entries
-
-$deduped = $entries |
-    Group-Object Path |
-    ForEach-Object { $_.Group | Select-Object -First 1 } |
-    Sort-Object Path
-
-Ensure-Dir (Split-Path $OutputPath -Parent)
-$lines = [System.Collections.Generic.List[string]]::new()
-$lines.Add("# MinecraftJavaUWP official download manifest")
-$lines.Add("# minecraftVersion`t$MinecraftVersion")
-$lines.Add("# loader`t$Loader")
-$lines.Add("# loaderVersion`t$LoaderVersion")
-if ($Loader -eq "fabric" -or $Loader -eq "babric") {
-    $lines.Add("# fabricLoaderVersion`t$LoaderVersion")
-}
-$lines.Add("# assetIndex`t$($versionJson.assetIndex.id)")
-$launchVersion = if ($loaderProfile -and $loaderProfile.PSObject.Properties["id"] -and $loaderProfile.PSObject.Properties["id"].Value) { $loaderProfile.PSObject.Properties["id"].Value } else { $MinecraftVersion }
-$mainClass = if ($loaderProfile -and $loaderProfile.PSObject.Properties["mainClass"] -and $loaderProfile.PSObject.Properties["mainClass"].Value) { $loaderProfile.PSObject.Properties["mainClass"].Value } else { $versionJson.mainClass }
-$jvmArgs = [System.Collections.Generic.List[string]]::new()
-$gameArgs = [System.Collections.Generic.List[string]]::new()
-$argumentsProperty = if ($loaderProfile -and $loaderProfile.PSObject.Properties["arguments"]) { $loaderProfile.PSObject.Properties["arguments"].Value } else { $null }
-if ($argumentsProperty -and $Loader -ne "fabric" -and $Loader -ne "babric") {
-    $jvmArgs = Convert-JvmArgsForEmbeddedJvm (Convert-ArgumentArrayToList $argumentsProperty.jvm)
-    $gameArgs = Convert-ArgumentArrayToList $argumentsProperty.game
-} elseif ($Loader -eq "cleanroom" -and $loaderProfile.minecraftArguments) {
-    # the launcher passes the account and path args itself, only the tweaker is loader specific
-    $gameArgs = Get-LegacyTweakArgs $loaderProfile.minecraftArguments
-}
-$lines.Add("# launchVersion`t$launchVersion")
-$lines.Add("# mainClass`t$mainClass")
-if ($jvmArgs.Count -gt 0) {
-    $lines.Add("# jvmArgs`t$(Join-ManifestArgumentList $jvmArgs)")
-}
-if ($gameArgs.Count -gt 0) {
-    $lines.Add("# gameArgs`t$(Join-ManifestArgumentList $gameArgs)")
-}
-if ($Loader -eq "neoforge") {
-    $neoFormVersion = Get-GameArgumentValue $gameArgs "--fml.neoFormVersion"
-    if ($neoFormVersion) {
-        $lines.Add("# neoFormVersion`t$neoFormVersion")
-    }
-    $installToolsVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:installertools:"
-    $jarSplitterVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:jarsplitter:"
-    $binaryPatcherVersion = Get-LibraryVersion $installProfile "net.neoforged.installertools:binarypatcher:"
-    $autoRenamingToolVersion = Get-LibraryVersion $installProfile "net.neoforged:AutoRenamingTool:"
-    if ($installToolsVersion) { $lines.Add("# neoForgeInstallToolsVersion`t$installToolsVersion") }
-    if ($jarSplitterVersion) { $lines.Add("# neoForgeJarSplitterVersion`t$jarSplitterVersion") }
-    if ($binaryPatcherVersion) { $lines.Add("# neoForgeBinaryPatcherVersion`t$binaryPatcherVersion") }
-    if ($autoRenamingToolVersion) { $lines.Add("# neoForgeAutoRenamingToolVersion`t$autoRenamingToolVersion") }
 } elseif ($Loader -eq "forge") {
     $neoFormVersion = Get-GameArgumentValue $gameArgs "--fml.neoFormVersion"
     $mcpVersion = Get-GameArgumentValue $gameArgs "--fml.mcpVersion"

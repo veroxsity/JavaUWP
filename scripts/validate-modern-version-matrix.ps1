@@ -11,10 +11,24 @@ if ($AppxPath) { $zip = [IO.Compression.ZipFile]::OpenRead($AppxPath) }
 try {
     function Get-AppxEntry([string]$Relative) {
         if (-not $zip) { return $null }
-        $normalized = $Relative.Replace('\', '/').TrimStart('/')
-        return $zip.Entries | Where-Object {
-            $_.FullName.Replace('\', '/').TrimStart('/') -ieq $normalized
-        } | Select-Object -First 1
+        $normalized = [Uri]::UnescapeDataString($Relative.Replace('\', '/').TrimStart('/'))
+        foreach ($candidate in $zip.Entries) {
+            $entryName = [Uri]::UnescapeDataString($candidate.FullName.Replace('\', '/').TrimStart('/'))
+            if ([string]::Equals($entryName, $normalized, [StringComparison]::OrdinalIgnoreCase)) {
+                return $candidate
+            }
+        }
+
+        # Some package/ZIP readers expose a package-root prefix. Accept only an
+        # exact path suffix, never a filename-only match across another version.
+        $suffix = '/' + $normalized
+        foreach ($candidate in $zip.Entries) {
+            $entryName = [Uri]::UnescapeDataString($candidate.FullName.Replace('\', '/').TrimStart('/'))
+            if ($entryName.EndsWith($suffix, [StringComparison]::OrdinalIgnoreCase)) {
+                return $candidate
+            }
+        }
+        return $null
     }
     function Require-Entry([string]$Relative) {
         if ($zip) {

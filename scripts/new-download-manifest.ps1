@@ -194,9 +194,18 @@ function Add-MinecraftLibraries($VersionJson, [System.Collections.Generic.List[o
     }
 }
 
-function Add-FabricLibraries($FabricProfile, [System.Collections.Generic.List[object]]$Entries) {
+function Add-FabricLibraries($FabricProfile, [System.Collections.Generic.List[object]]$Entries, [string]$Loader) {
     foreach ($library in $FabricProfile.libraries) {
         if ($library.name -like "net.fabricmc:fabric-loader:*") {
+            continue
+        }
+
+        # Starac replaces the legacy LWJGL 2 stack on Babric Beta 1.7.3
+        # with its LWJGL 3/GLFW compatibility facade. The old Babric LWJGL 2
+        # Maven coordinate is no longer published, and must not be staged.
+        if ($Loader -eq "babric" -and
+            $library.name -match '^(org\.lwjgl(\.lwjgl)?):lwjgl(_util)?:2\.') {
+            Write-Host "Skipping replaced legacy LWJGL 2 dependency for Babric: $($library.name)"
             continue
         }
 
@@ -622,7 +631,7 @@ if ($Loader -eq "cleanroom") {
     Add-MinecraftLibraries $versionJson $entries
 }
 if ($Loader -eq "fabric" -or $Loader -eq "babric") {
-    Add-FabricLibraries $loaderProfile $entries
+    Add-FabricLibraries $loaderProfile $entries $Loader
     # fabric only, forge and neoforge add their installer's older dupes last and would win here
     $entries = Resolve-LibraryVersionConflicts $entries
 } elseif ($Loader -eq "forge") {

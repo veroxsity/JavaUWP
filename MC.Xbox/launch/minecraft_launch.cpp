@@ -611,7 +611,15 @@ static bool PreloadJvm(
     HMODULE* jvmModule) {
     const std::wstring jreBin = jreDir + L"\\bin";
     const std::wstring jreServer = jreBin + L"\\server";
-    const std::wstring path = jreBin + L";" + jreServer + L";" + exeDir + L";" + nativesDir + L";" + GetEnvVarString(L"PATH");
+    std::wstring graphicsRuntime = GetEnvVarString(L"MC_GRAPHICS_RUNTIME");
+    if (graphicsRuntime.empty()) graphicsRuntime = L"mesa";
+    const std::wstring graphicsDir = exeDir + L"\\graphics\\" + graphicsRuntime;
+    // Cleanroom 1.12.2 creates its window through its own SDL path rather than
+    // LWJGL's org.lwjgl.opengl.libname property. Put Mesa's OpenGL DLL on the
+    // process search path before the JVM/SDL initializes, and preload the
+    // packaged opengl32 so SDL's LoadLibrary("opengl32.dll") reuses this module.
+    const std::wstring path = jreBin + L";" + jreServer + L";" + graphicsDir + L";" +
+        exeDir + L";" + nativesDir + L";" + GetEnvVarString(L"PATH");
     SetEnvironmentVariableW(L"PATH", path.c_str());
     SetEnvironmentVariableW(L"JAVA_HOME", jreDir.c_str());
 
@@ -659,6 +667,29 @@ static bool PreloadJvm(
         }
         return module;
     };
+
+    const std::wstring openglRelativePath =
+        L"graphics\\" + graphicsRuntime + L"\\opengl32.dll";
+    const std::wstring openglAbsolutePath = graphicsDir + L"\\opengl32.dll";
+    if (GetFileAttributesW(openglAbsolutePath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        HMODULE openglModule = loadPackaged(openglRelativePath, L"graphics opengl32.dll");
+        if (openglModule) {
+            WriteLogF(L"Preloaded graphics OpenGL runtime for SDL: %s", openglAbsolutePath.c_str());
+        } else {
+            // Some development layouts stage the graphics runtime outside the
+            // package graph. Keep an absolute-path fallback and report the
+            // actual loader error if the app-container policy rejects it.
+            openglModule = LoadLibraryExW(openglAbsolutePath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            if (openglModule) {
+                WriteLogF(L"Loaded graphics OpenGL runtime by absolute path: %s", openglAbsolutePath.c_str());
+            } else {
+                WriteLogF(L"Could not preload graphics OpenGL runtime %s err=%u",
+                    openglAbsolutePath.c_str(), GetLastError());
+            }
+        }
+    } else {
+        WriteLogF(L"Graphics OpenGL runtime file missing for SDL: %s", openglAbsolutePath.c_str());
+    }
 
     // Preload the JRE CRT/runtime DLLs from jre\bin so jvm.dll can resolve
     // its non-system imports while running inside the app package.

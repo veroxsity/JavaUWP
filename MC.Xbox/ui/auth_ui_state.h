@@ -102,6 +102,9 @@ struct AuthUiState {
     int changelogSelected = 0;
     std::wstring changelogUrl;
     bool updateAvailable = false;
+    unsigned long long storageUsedBytes = 0;
+    unsigned long long storageTotalBytes = 0;
+    unsigned long long raccoonStartedAt = 0;
 
     bool showSettings = false;
     bool settingsUpdateCheckOn = true;

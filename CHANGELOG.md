@@ -2,6 +2,18 @@
 
 Notable changes to Bandit Launcher. Nightly packages are numbered by build revision rather than by release, so entries here are dated.
 
+## 2026-12-05
+
+### Added
+
+**The Bandit Pack.** A ready to play Minecraft 1.21.11 profile made for Xbox, at the top of the Modpacks and Recommended tabs. It has Sodium, Lithium, FerriteCore and other mods that help the game run smoothly, settings picked for the console, and the Bandit Launcher server already in the Multiplayer list. Installing it makes a new profile called Bandit Pack and sets it as the active profile.
+
+**Storage on the title screen.** The bottom left of the title screen shows how much of the console's storage is used.
+
+### Changed
+
+**Newer Fabric, NeoForge and Forge.** Fabric Loader is 0.20.1 on every version from 1.20.1 up. NeoForge and Forge use the newest build for each Minecraft version, for example NeoForge 21.1.268 for 1.21.1 and Forge 47.4.29 for 1.20.1. Mods that asked for a newer loader than the launcher had should now load. Profiles you already have switch to the new builds the next time you play them.
+
 ## 2026-11-26
 
 ### Added

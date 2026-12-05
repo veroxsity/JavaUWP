@@ -63,7 +63,7 @@ You can build a specific target with:
 
 ```powershell
 .\compat_mod\build_compat_mod.ps1 -MinecraftVersion 1.19.2 -LoaderVersion 0.14.25
-.\compat_mod\build_compat_mod.ps1 -MinecraftVersion 1.20.1 -LoaderVersion 0.19.5
+.\compat_mod\build_compat_mod.ps1 -MinecraftVersion 1.20.1 -LoaderVersion 0.20.1
 ```
 
 The build disables compatibility mixins and sources that do not apply to the requested Minecraft version. Controller code is built separately from `controller_mod/`.
@@ -81,7 +81,7 @@ controller_mod\fabric\
 Build it directly with:
 
 ```powershell
-.\controller_mod\fabric\build_fabric_controller_mod.ps1 -MinecraftVersion 1.20.1 -LoaderVersion 0.19.5
+.\controller_mod\fabric\build_fabric_controller_mod.ps1 -MinecraftVersion 1.20.1 -LoaderVersion 0.20.1
 ```
 
 Controller sources are overlaid by Minecraft API generation from `controller_mod\fabric\src\variants\`. The build composes the `1.20.1` DrawContext bridge, `1.20.4` screen API, `1.21` renderer signature, `1.21.4` recipe-book hierarchy, and `1.21.11` input-event API as required by each target.
@@ -109,7 +109,7 @@ Build it directly with:
 The top level build places the output jar under:
 
 ```text
-runtime\version-mods\1.20.1-forge-47.4.20\banditvault-forge-controller-1.0.0.jar
+runtime\version-mods\1.20.1-forge-47.4.29\banditvault-forge-controller-1.0.0.jar
 ```
 
 On Forge launch, `minecraft_launch.cpp` syncs bundled loader mods from `runtime\version-mods\<target-id>\` into the active profile `mods\` folder.

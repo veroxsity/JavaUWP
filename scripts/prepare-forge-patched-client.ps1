@@ -1,6 +1,6 @@
 param(
     [string]$MinecraftVersion = "1.20.1",
-    [string]$ForgeVersion = "1.20.1-47.4.20",
+    [string]$ForgeVersion = "1.20.1-47.4.29",
     [string]$McpVersion = "20230612.114412"
 )
 

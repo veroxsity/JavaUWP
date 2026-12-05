@@ -1,0 +1,28 @@
+{
+  "name": "Bandit Pack",
+  "version": "1.0.0",
+  "minecraft": "1.21.11",
+  "loader": "fabric",
+  "summary": "Minecraft 1.21.11 set up to run smoothly on Xbox, with the Bandit Launcher server ready in Multiplayer.",
+  "intro": "A ready to play Minecraft 1.21.11 profile made for Xbox. It adds mods that make the game run smoother and comes with settings picked for the console. The Bandit Launcher server is already in the Multiplayer list.",
+  "settings": "Render distance 10, simulation distance 6, solid leaves, fast clouds, fewer particles and no entity shadows. You can change any of them in Options.",
+  "mods": [
+    { "slug": "sodium", "name": "Sodium", "about": "Draws the world much faster" },
+    { "slug": "lithium", "name": "Lithium", "about": "Speeds up mobs, blocks and other game logic" },
+    { "slug": "ferrite-core", "name": "FerriteCore", "about": "Uses less memory" },
+    { "slug": "immediatelyfast", "name": "ImmediatelyFast", "about": "Draws text, the HUD and entities faster" },
+    { "slug": "entityculling", "name": "Entity Culling", "about": "Skips drawing mobs and chests you can't see" },
+    { "slug": "moreculling", "name": "More Culling", "about": "Skips drawing more hidden block faces" },
+    { "slug": "c2me-fabric", "name": "C2ME", "about": "Loads and generates chunks faster in single player" },
+    { "slug": "scalablelux", "name": "ScalableLux", "about": "Faster lighting" },
+    { "slug": "badoptimizations", "name": "BadOptimizations", "about": "Small speed ups across the game" },
+    { "slug": "fast-ip-ping", "name": "Fast IP Ping", "about": "Server list loads faster" },
+    { "slug": "modmenu", "name": "Mod Menu", "about": "Lists your mods and opens their settings" },
+    { "slug": "fabric-api", "name": "Fabric API", "about": "Library most Fabric mods need" },
+    { "slug": "cloth-config", "name": "Cloth Config API", "about": "Library More Culling needs" },
+    { "slug": "placeholder-api", "name": "Text Placeholder API", "about": "Library Mod Menu needs" }
+  ],
+  "servers": [
+    { "name": "Bandit Launcher", "ip": "play.banditvault.co.uk", "acceptTextures": true }
+  ]
+}

@@ -28,6 +28,15 @@ ModCard Card(ContentKind kind, const wchar_t* title, const wchar_t* description,
     return card;
 }
 
+ModCard BanditPackCard() {
+    ModCard card = Card(ContentKind::Modpack, L"Bandit Pack",
+        L"Minecraft 1.21.11 set up to run smoothly on Xbox, with the Bandit Launcher server ready in Multiplayer.",
+        L"Made for Xbox  -  14 mods");
+    card.projectId = L"__bandit_pack__";
+    card.iconPath = GetExecutableDir() + L"\\Assets\\Square150x150Logo.png";
+    return card;
+}
+
 std::vector<ModCard> CardsFor(int tab) {
     switch (tab) {
     case modstab::kProfiles:
@@ -36,8 +45,16 @@ std::vector<ModCard> CardsFor(int tab) {
             Card(ContentKind::Mod, L"Survival", L"1.21.11 Fabric - 12 mods", L"\u25CF Playing this"),
             Card(ContentKind::Mod, L"Vanilla", L"1.21.11 Fabric - Pure vanilla, no mods", L""),
         };
+    case modstab::kRecommended:
+        return {
+            BanditPackCard(),
+            Card(ContentKind::Mod, L"Sodium", L"The fastest rendering optimization mod", L"60113002 downloads"),
+            Card(ContentKind::Mod, L"FerriteCore", L"Memory usage optimizations", L"40118210 downloads"),
+            Card(ContentKind::Mod, L"Mod Menu", L"Adds a mod menu to view the list of mods", L"38810220 downloads"),
+        };
     case modstab::kModpacks:
         return {
+            BanditPackCard(),
             Card(ContentKind::Modpack, L"Fabulously Optimized", L"Improved performance and graphics with a vanilla feel", L"9120334 downloads"),
             Card(ContentKind::Modpack, L"Simply Optimized", L"The simple, light optimization pack", L"2110440 downloads"),
         };
@@ -85,11 +102,11 @@ AuthUiState ModsPage(int tab) {
     state.selectedModsTab = tab;
     state.activeProfileName = L"Survival";
     state.modsTargets = {
-        Target(L"1.21.11", L"fabric", L"0.19.5"),
+        Target(L"1.21.11", L"fabric", L"0.20.1"),
         Target(L"1.21.11", L"neoforge", L"21.11.20"),
-        Target(L"1.21.1", L"fabric", L"0.19.5"),
+        Target(L"1.21.1", L"fabric", L"0.20.1"),
         Target(L"1.20.1", L"forge", L"47.4.0"),
-        Target(L"26.2", L"fabric", L"0.19.5"),
+        Target(L"26.2", L"fabric", L"0.20.1"),
     };
     state.modsBrowseTargetId = state.modsTargets.front().targetId;
     state.modsCards = CardsFor(tab);
@@ -101,8 +118,50 @@ AuthUiState Detail(int tab) {
     AuthUiState state = ModsPage(tab);
     state.modsDetailOpen = true;
     state.modsDetailCard = state.modsCards.front();
+    for (const ModCard& card : state.modsCards) {
+        if (card.projectId == L"__bandit_pack__") continue;
+        state.modsDetailCard = card;
+        break;
+    }
     state.modsDetailMeta = L"Decoration, Utility  -  " + state.modsDetailCard.status;
     state.modsDetailBody = L"About\nA sample description so the body text has something to wrap.";
+    return state;
+}
+
+AuthUiState BanditPackDetail() {
+    AuthUiState state = ModsPage(modstab::kModpacks);
+    state.modsDetailOpen = true;
+    state.modsDetailCard = state.modsCards.front();
+    state.modsDetailMeta = L"Version 1.0.0  -  Minecraft 1.21.11 / Fabric  -  14 mods";
+    std::wstring& body = state.modsDetailBody;
+    auto heading = [&](const wchar_t* text) {
+        body += L"\n";
+        state.modsDetailHead.push_back({ static_cast<UINT32>(body.size()), static_cast<UINT32>(wcslen(text)) });
+        body += text;
+        body += L"\n";
+    };
+    auto bullet = [&](const wchar_t* name, const wchar_t* about) {
+        body += L"\u2022 ";
+        state.modsDetailBold.push_back({ static_cast<UINT32>(body.size()), static_cast<UINT32>(wcslen(name)) });
+        body += name;
+        body += L" - ";
+        body += about;
+        body += L"\n";
+    };
+    body = L"A ready to play Minecraft 1.21.11 profile made for Xbox. It adds mods that make the game run smoother and comes with settings picked for the console. The Bandit Launcher server is already in the Multiplayer list.\n";
+    heading(L"Mods");
+    bullet(L"Sodium", L"Draws the world much faster");
+    bullet(L"Lithium", L"Speeds up mobs, blocks and other game logic");
+    bullet(L"FerriteCore", L"Uses less memory");
+    bullet(L"ImmediatelyFast", L"Draws text, the HUD and entities faster");
+    bullet(L"Entity Culling", L"Skips drawing mobs and chests you can't see");
+    bullet(L"More Culling", L"Skips drawing more hidden block faces");
+    bullet(L"C2ME", L"Loads and generates chunks faster in single player");
+    bullet(L"ScalableLux", L"Faster lighting");
+    heading(L"Settings");
+    body += L"Render distance 10, simulation distance 6, solid leaves, fast clouds, fewer particles and no entity shadows. You can change any of them in Options.\n";
+    heading(L"Server");
+    bullet(L"Bandit Launcher", L"play.banditvault.co.uk");
     return state;
 }
 
@@ -130,7 +189,7 @@ AuthUiState Crash(bool details, bool consent) {
         L"\tat net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.getPostMixinClassByteArray(KnotClassDelegate.java:427)\n"
         L"\tat net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.tryLoadClass(KnotClassDelegate.java:323)\n"
         L"Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError\n";
-    state.crashConsentPayload = L"fingerprint 3f9a1c22b8e04d71\nphase mod_load\nloader fabric 0.19.5\n" + state.crashTrace;
+    state.crashConsentPayload = L"fingerprint 3f9a1c22b8e04d71\nphase mod_load\nloader fabric 0.20.1\n" + state.crashTrace;
     state.crashDetailsOpen = details;
     state.crashAskConsent = consent;
     state.crashButtonCount = consent ? 3 : 2;
@@ -219,11 +278,11 @@ std::vector<Scene> Scenes() {
     scenes.push_back({ L"signin-launch-log", [] {
         AuthUiState state = Screen();
         state.status = L"Starting Minecraft";
-        state.detail = L"1.21.11 Fabric 0.19.5, profile Survival";
+        state.detail = L"1.21.11 Fabric 0.20.1, profile Survival";
         state.showLaunchLog = true;
         state.animation = 0.3f;
         state.launchLogText =
-            L"[19:47:13] JNI_CreateJavaVM ok\n[19:47:14] Loading Minecraft 1.21.11 with Fabric Loader 0.19.5\n"
+            L"[19:47:13] JNI_CreateJavaVM ok\n[19:47:14] Loading Minecraft 1.21.11 with Fabric Loader 0.20.1\n"
             L"[19:47:16] Loading 14 mods\n[19:47:21] Mixins applied\n[19:47:24] Backend library: LWJGL version 3.3.3";
         return state;
     } });
@@ -234,6 +293,29 @@ std::vector<Scene> Scenes() {
         state.title = L"Steve";
         state.status = L"Ready to play 1.21.11 Fabric";
         state.detail = L"Profile Survival, 12 mods";
+        state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
+        return state;
+    } });
+    scenes.push_back({ L"main-menu-storage-full", [] {
+        AuthUiState state = Screen();
+        state.showMainMenu = true;
+        state.title = L"Steve";
+        state.status = L"Ready to play 1.21.11 Fabric";
+        state.detail = L"Profile Survival, 12 mods";
+        state.storageUsedBytes = 94ull * 1024 * 1024 * 1024;
+        state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
+        return state;
+    } });
+    scenes.push_back({ L"main-menu-raccoon", [] {
+        AuthUiState state = Screen();
+        state.showMainMenu = true;
+        state.title = L"Steve";
+        state.status = L"Ready to play 1.21.11 Fabric";
+        state.detail = L"Profile Survival, 12 mods";
+        state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
+        state.raccoonStartedAt = GetTickCount64() - 5215;
         return state;
     } });
     scenes.push_back({ L"main-menu-update", [] {
@@ -243,6 +325,8 @@ std::vector<Scene> Scenes() {
         state.title = L"Steve";
         state.status = L"Ready to play 1.21.11 Fabric";
         state.detail = L"Profile Survival, 12 mods";
+        state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
         return state;
     } });
     scenes.push_back({ L"changelog-page", [] { return Changelog(false, 0, true); } });
@@ -288,6 +372,7 @@ std::vector<Scene> Scenes() {
         scenes.push_back({ L"mods-" + std::to_wstring(tab) + L"-" + label, [tab] { return ModsPage(tab); } });
     }
     scenes.push_back({ L"mods-detail-modpack", [] { return Detail(modstab::kModpacks); } });
+    scenes.push_back({ L"mods-detail-bandit-pack", [] { return BanditPackDetail(); } });
     scenes.push_back({ L"mods-detail-resource-pack", [] { return Detail(modstab::kResourcePacks); } });
     scenes.push_back({ L"mods-detail-shader", [] { return Detail(modstab::kShaders); } });
     scenes.push_back({ L"mods-profile-open", [] {
@@ -296,7 +381,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileOpen = true;
         state.modsProfileId = L"survival";
         state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         state.modsProfileMods = {
             L"sodium-fabric-0.6.13+mc1.21.11.jar", L"iris-fabric-1.8.12+mc1.21.11.jar", L"modmenu-15.0.0.jar",
             L"fabric-api-0.130.0+1.21.11.jar", L"lithium-fabric-0.15.1+mc1.21.11.jar", L"entityculling-fabric-1.8.2-mc1.21.11.jar",
@@ -310,7 +395,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileOpen = true;
         state.modsProfileId = L"survival";
         state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         state.modsProfileMods = {
             L"entityculling-fabric-1.8.2-mc1.21.11.jar", L"fabric-api-0.130.0+1.21.11.jar", L"iris-fabric-1.8.12+mc1.21.11.jar",
             L"lithium-fabric-0.15.1+mc1.21.11.jar", L"modmenu-15.0.0.jar", L"sodium-fabric-0.6.13+mc1.21.11.jar",
@@ -327,7 +412,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileOpen = true;
         state.modsProfileId = L"survival-copy";
         state.modsProfileName = L"Survival copy";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         state.modsProfileMods = { L"fabric-api-0.130.0+1.21.11.jar", L"sodium-fabric-0.6.13+mc1.21.11.jar" };
         state.modsProfileModOff = { false, false };
         state.modsProfileFocus = 6;
@@ -362,6 +447,12 @@ std::vector<Scene> Scenes() {
         state.modsSearchQuery = L"fresh anim";
         return state;
     } });
+    scenes.push_back({ L"mods-search-raccoon", [] {
+        AuthUiState state = ModsPage(modstab::kPopular);
+        state.modsSearchQuery = L"raccoon";
+        state.raccoonStartedAt = GetTickCount64() - 9015;
+        return state;
+    } });
 
     // focus somewhere other than the first control, where a weak focus style would hide
     scenes.push_back({ L"focus-main-menu-settings", [] {
@@ -372,6 +463,8 @@ std::vector<Scene> Scenes() {
         state.title = L"Steve";
         state.status = L"Ready to play 1.21.11 Fabric";
         state.detail = L"Profile Survival, 12 mods";
+        state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
         return state;
     } });
     scenes.push_back({ L"focus-mods-grid", [] {
@@ -399,7 +492,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileId = L"survival";
         state.activeProfileId = L"survival";
         state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         state.modsProfileFocus = 2;
         state.modsProfileSel = 3;
         state.modsProfileMods = {
@@ -413,7 +506,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileOpen = true;
         state.modsProfileId = L"survival";
         state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         state.modsProfileFocus = 1;
         state.modsProfileControllerModEnabled = false;
         state.status = L"Backup saved";
@@ -426,7 +519,7 @@ std::vector<Scene> Scenes() {
         state.modsProfileBuiltin = true;
         state.modsProfileId = L"vanilla";
         state.modsProfileName = L"Vanilla";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.19.5";
+        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
         return state;
     } });
     scenes.push_back({ L"mods-detail-warning", [] {
@@ -465,6 +558,8 @@ std::vector<Scene> Scenes() {
             state.title = L"Steve";
             state.status = L"Ready to play 1.21.11 Fabric";
             state.detail = L"Profile Survival, 12 mods";
+            state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+            state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
             return state;
         } });
         scenes.push_back({ L"theme-" + slug + L"-settings", [id] {
@@ -486,7 +581,7 @@ std::vector<Scene> Scenes() {
             themes::SetTheme(id);
             AuthUiState state = Screen();
             state.status = L"Starting Minecraft";
-            state.detail = L"1.21.11 Fabric 0.19.5, profile Survival";
+            state.detail = L"1.21.11 Fabric 0.20.1, profile Survival";
             state.showLaunchLog = true;
             state.animation = 0.3f;
             state.launchLogText = L"[19:47:13] JNI_CreateJavaVM ok\n[19:47:16] Loading 14 mods\n[19:47:21] Mixins applied";
@@ -525,20 +620,60 @@ int RenderAll(const std::wstring& outDir) {
     return failures;
 }
 
+int RenderRaccoonWalk(const std::wstring& outDir) {
+    AuthScreenRenderer renderer;
+    if (!renderer.InitializeOffscreen(1920.0f, 1080.0f, 1.0f)) {
+        fwprintf(stderr, L"could not create the offscreen renderer\n");
+        return 1;
+    }
+    themes::SetTheme(L"bandit");
+    const std::wstring dir = outDir + L"\\raccoon-walk";
+    CreateDirectoryW(dir.c_str(), nullptr);
+
+    AuthUiState state = Screen();
+    state.showMainMenu = true;
+    state.title = L"Steve";
+    state.status = L"Ready to play 1.21.11 Fabric";
+    state.detail = L"Profile Survival, 12 mods";
+    state.storageUsedBytes = 41ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+    state.storageTotalBytes = 100ull * 1024 * 1024 * 1024;
+    const ULONGLONG start = 600000;
+    state.raccoonStartedAt = start;
+
+    const int frames = (1920 + raccoon_walk::kFrameW) / raccoon_walk::kStepPx + 10;
+    for (int i = 0; i < frames; ++i) {
+        renderer.FreezeClock(start + static_cast<ULONGLONG>(i) * 1000 / raccoon_walk::kFramesPerSecond + 10);
+        renderer.Render(state);
+        wchar_t name[32] = {};
+        swprintf_s(name, L"\\frame-%04d.png", i);
+        if (!renderer.SaveFramePng(dir + name)) {
+            fwprintf(stderr, L"could not write %s%s\n", dir.c_str(), name);
+            return 1;
+        }
+    }
+    wprintf(L"%s\n", dir.c_str());
+    return 0;
+}
+
 }
 
 int wmain(int argc, wchar_t** argv) {
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
     const std::wstring outDir = argc > 1 ? argv[1] : L"ui-preview-out";
     i18n::Init();
-    if (argc > 2 && argv[2][0] != L'\0') i18n::SetLanguage(argv[2]);
+    bool raccoonWalk = false;
+    for (int i = 2; i < argc; ++i) {
+        const std::wstring arg = argv[i];
+        if (arg == L"--raccoon-walk") raccoonWalk = true;
+        else if (!arg.empty()) i18n::SetLanguage(arg.c_str());
+    }
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring exeDir = exe;
     exeDir.resize(exeDir.find_last_of(L'\\'));
     themes::Reload(exeDir + L"\\themes");
     CreateDirectoryW(outDir.c_str(), nullptr);
-    const int failures = RenderAll(outDir);
+    const int failures = raccoonWalk ? RenderRaccoonWalk(outDir) : RenderAll(outDir);
     CoUninitialize();
     return failures == 0 ? 0 : 1;
 }

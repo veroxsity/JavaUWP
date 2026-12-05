@@ -1,6 +1,6 @@
 param(
     [string]$MinecraftVersion = "1.20.1",
-    [string]$ForgeVersion = "1.20.1-47.4.20",
+    [string]$ForgeVersion = "1.20.1-47.4.29",
     [string]$OutputDir
 )
 
@@ -33,8 +33,8 @@ if ($MinecraftVersion -ne "1.20.1") {
     return
 }
 
-if ($ForgeVersion -ne "1.20.1-47.4.20") {
-    throw "Forge controller mod sources currently support only Minecraft 1.20.1 / Forge 1.20.1-47.4.20."
+if ($ForgeVersion -ne "1.20.1-47.4.29") {
+    throw "Forge controller mod sources currently support only Minecraft 1.20.1 / Forge 1.20.1-47.4.29."
 }
 
 $patchedClient = & (Join-Path $root "scripts\prepare-forge-patched-client.ps1") `

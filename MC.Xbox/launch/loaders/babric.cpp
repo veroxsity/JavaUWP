@@ -66,7 +66,9 @@ void BabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& 
     }
 
     if (ctx.minecraftVersion == L"b1.7.3") {
-        vmOptions.push_back("-Djava.awt.headless=true");
+        // Do not force AWT headless mode: Fabric Loader 0.18.3 routes Beta 1.7.3
+        // through AppletMain/AppletFrame, which immediately throws HeadlessException
+        // when java.awt.headless=true. Let the runtime select its available toolkit.
         vmOptions.push_back("-Dorg.lwjgl.util.NoChecks=true");
         WriteLog(L"Babric Beta 1.7.3 JVM compatibility options enabled.");
     }

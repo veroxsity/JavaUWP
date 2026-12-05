@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include <wincrypt.h>
+#pragma comment(lib, "advapi32.lib")
 
 #include <algorithm>
 #include <cctype>

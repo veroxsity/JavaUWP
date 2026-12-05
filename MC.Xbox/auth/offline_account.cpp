@@ -3,8 +3,8 @@
 #include "runtime_config.h"
 
 #include <windows.h>
-#include <wincrypt.h>
-#pragma comment(lib, "advapi32.lib")
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
 
 #include <algorithm>
 #include <cctype>
@@ -37,25 +37,46 @@ static std::string ToHex(const unsigned char* data, size_t len) {
 }
 
 static void ComputeMd5(const std::string& input, unsigned char out[16]) {
-    HCRYPTPROV hProv = 0;
-    HCRYPTHASH hHash = 0;
-    if (!CryptAcquireContextW(&hProv, nullptr, nullptr, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
-        WriteLogF(L"CryptAcquireContext failed err=%u", GetLastError());
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    std::vector<unsigned char> hashObject;
+    ULONG objectLength = 0;
+    ULONG resultLength = 0;
+    NTSTATUS status = 0;
+
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_MD5_ALGORITHM, nullptr, 0);
+    if (status != 0) {
+        WriteLogF(L"BCryptOpenAlgorithmProvider failed: 0x%08X", status);
         return;
     }
-    if (!CryptCreateHash(hProv, CALG_MD5, 0, 0, &hHash)) {
-        WriteLogF(L"CryptCreateHash failed err=%u", GetLastError());
-        CryptReleaseContext(hProv, 0);
+
+    status = BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&objectLength), sizeof(objectLength), &resultLength, 0);
+    if (status != 0) {
+        WriteLogF(L"BCryptGetProperty failed: 0x%08X", status);
+        BCryptCloseAlgorithmProvider(alg, 0);
         return;
     }
-    if (!CryptHashData(hHash, reinterpret_cast<const BYTE*>(input.c_str()), static_cast<DWORD>(input.size()), 0)) {
-        WriteLogF(L"CryptHashData failed err=%u", GetLastError());
+    hashObject.resize(objectLength);
+
+    status = BCryptCreateHash(alg, &hash, hashObject.data(), objectLength, nullptr, 0, 0);
+    if (status != 0) {
+        WriteLogF(L"BCryptCreateHash failed: 0x%08X", status);
+        BCryptCloseAlgorithmProvider(alg, 0);
+        return;
+    }
+
+    status = BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(input.c_str())), static_cast<ULONG>(input.size()), 0);
+    if (status != 0) {
+        WriteLogF(L"BCryptHashData failed: 0x%08X", status);
     } else {
-        DWORD cbHash = 16;
-        CryptGetHashParam(hHash, HP_HASHVAL, out, &cbHash, 0);
+        status = BCryptFinishHash(hash, out, 16, 0);
+        if (status != 0) {
+            WriteLogF(L"BCryptFinishHash failed: 0x%08X", status);
+        }
     }
-    CryptDestroyHash(hHash);
-    CryptReleaseContext(hProv, 0);
+
+    if (hash) BCryptDestroyHash(hash);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
 }
 
 std::string GenerateOfflineUuid(const std::string& username) {
@@ -217,7 +238,6 @@ OfflineAccount FindOfflineAccountByUuid(const std::vector<OfflineAccount>& accou
     return {};
 }
 
-
 // Load a specific offline account by UUID
 bool LoadOfflineAccount(const std::string& uuid, OfflineAccount& outAccount) {
     std::vector<OfflineAccount> accounts;
@@ -240,4 +260,3 @@ std::vector<OfflineAccount> LoadAllOfflineAccounts() {
     LoadOfflineAccounts(accounts, error);
     return accounts;
 }
-

@@ -2,6 +2,9 @@
 #include "launcher_common.h"
 #include "runtime_config.h"
 
+#include <windows.h>
+#include <wincrypt.h>
+
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -100,7 +103,7 @@ bool LoadOfflineAccounts(std::vector<OfflineAccount>& outAccounts, std::string& 
 
     std::wstring body;
     if (!ReadTextFile(path, body)) {
-        error = w2a("Failed to read " + path);
+        error = w2a(L"Failed to read " + path);
         return false;
     }
 
@@ -134,7 +137,7 @@ bool LoadOfflineAccounts(std::vector<OfflineAccount>& outAccounts, std::string& 
 bool SaveOfflineAccounts(const std::vector<OfflineAccount>& accounts, std::string& error) {
     std::wstring path = OfflineAccountsJsonPath();
     if (!EnsureDirectoryTree(OfflineAccountsDir())) {
-        error = w2a("Failed to create directory: " + OfflineAccountsDir());
+        error = w2a(L"Failed to create directory: " + OfflineAccountsDir());
         return false;
     }
 
@@ -157,7 +160,7 @@ bool SaveOfflineAccounts(const std::vector<OfflineAccount>& accounts, std::strin
 
     std::wstring text = std::wstring(root.Stringify().c_str());
     if (!WriteTextFile(path, text)) {
-        error = w2a("Failed to write " + path);
+        error = w2a(L"Failed to write " + path);
         return false;
     }
     return true;

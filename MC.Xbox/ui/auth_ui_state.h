@@ -120,7 +120,7 @@ struct AuthUiState {
     int offlineAccountSelected = 0;
     bool showCreateOfflineAccount = false;
     std::string createOfflineUsername;
-    std::wstring createOfflineError;
+    std::string createOfflineError;
     bool createOfflineEditing = false;
 };
 

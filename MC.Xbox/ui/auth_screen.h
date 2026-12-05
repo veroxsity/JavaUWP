@@ -1022,7 +1022,7 @@ private:
 
         // Validation error
         if (!state.createOfflineError.empty()) {
-            DrawText(a2w(state.createOfflineError.c_str()), smallMid_.Get(),
+            DrawText(a2w(state.createOfflineError.c_str()).c_str(), smallMid_.Get(),
                 D2D1::RectF(L_, fieldTop + fieldH + 12.0f, colRight, fieldTop + fieldH + 50.0f), danger_);
         }
 

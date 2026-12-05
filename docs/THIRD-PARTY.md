@@ -16,7 +16,7 @@ upstream jar, so no upstream jar is redistributed from this repository.
 
 | Files | Upstream | Version | License |
 |---|---|---|---|
-| `FabricLauncherBase.java`, `FileSystemUtil.java`, `LoaderUtil.java` | [Fabric Loader](https://github.com/FabricMC/fabric-loader) | applied against 0.19.2 and 0.14.25 | Apache-2.0 |
+| `FabricLauncherBase.java`, `FileSystemUtil.java`, `LoaderUtil.java` | [Fabric Loader](https://github.com/FabricMC/fabric-loader) | applied against 0.20.1 and 0.14.25 | Apache-2.0 |
 | `FileSystemHandler.java`, `FileSystemReference.java`, `OutputConsumerPath.java` | [tiny-remapper](https://github.com/FabricMC/tiny-remapper) | 0.8.2 | Apache-2.0 |
 | `securejarhandler/cpw/mods/**` | [securejarhandler](https://github.com/NeoForged/SecureJarHandler) | 3.0.8 | LGPL-3.0 |
 

@@ -6,7 +6,7 @@
     ],
     "spec": 1,
     "profile": "forge",
-    "version": "1.20.1-forge-47.4.20",
+    "version": "1.20.1-forge-47.4.29",
     "path": null,
     "minecraft": "1.20.1",
     "serverJarPath": "{LIBRARY_DIR}/net/minecraft/server/{MINECRAFT_VERSION}/server-{MINECRAFT_VERSION}.jar",
@@ -52,12 +52,12 @@
             "server": "[net.minecraft:server:1.20.1-20230612.114412:srg]"
         },
         "PATCHED": {
-            "client": "[net.minecraftforge:forge:1.20.1-47.4.20:client]",
-            "server": "[net.minecraftforge:forge:1.20.1-47.4.20:server]"
+            "client": "[net.minecraftforge:forge:1.20.1-47.4.29:client]",
+            "server": "[net.minecraftforge:forge:1.20.1-47.4.29:server]"
         },
         "PATCHED_SHA": {
-            "client": "'d8e1d9169ab0f6f3ff0ad41eccb3496f202d5484'",
-            "server": "'f048c6699603581f1d7b77769a83299118846cd3'"
+            "client": "'6b7afd53defb7b518a53a39f4ac8bffe6545fa0b'",
+            "server": "'2d5971d80c7c2d6a90d9bbb8eb9cbc3c46a4bba4'"
         },
         "MCP_VERSION": {
             "client": "'20230612.114412'",
@@ -103,11 +103,11 @@
                 "--from",
                 "data/win_args.txt",
                 "--to",
-                "{ROOT}/libraries/net/minecraftforge/forge/1.20.1-47.4.20/win_args.txt",
+                "{ROOT}/libraries/net/minecraftforge/forge/1.20.1-47.4.29/win_args.txt",
                 "--from",
                 "data/unix_args.txt",
                 "--to",
-                "{ROOT}/libraries/net/minecraftforge/forge/1.20.1-47.4.20/unix_args.txt"
+                "{ROOT}/libraries/net/minecraftforge/forge/1.20.1-47.4.29/unix_args.txt"
             ]
         },
         {
@@ -456,46 +456,46 @@
             }
         },
         {
-            "name": "net.minecraftforge:fmlcore:1.20.1-47.4.20",
+            "name": "net.minecraftforge:fmlcore:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/fmlcore/1.20.1-47.4.20/fmlcore-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlcore/1.20.1-47.4.20/fmlcore-1.20.1-47.4.20.jar",
-                    "sha1": "e8cc697c69f3911e76caa2f005d9486597cd7448",
-                    "size": 118909
+                    "path": "net/minecraftforge/fmlcore/1.20.1-47.4.29/fmlcore-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlcore/1.20.1-47.4.29/fmlcore-1.20.1-47.4.29.jar",
+                    "sha1": "56543aa86bffd18ada2cd3b03f96f707f549970c",
+                    "size": 118910
                 }
             }
         },
         {
-            "name": "net.minecraftforge:fmlearlydisplay:1.20.1-47.4.20",
+            "name": "net.minecraftforge:fmlearlydisplay:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/fmlearlydisplay/1.20.1-47.4.20/fmlearlydisplay-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlearlydisplay/1.20.1-47.4.20/fmlearlydisplay-1.20.1-47.4.20.jar",
-                    "sha1": "4dcdfb740aff35b40a3471708ca8a5f1e22a9504",
+                    "path": "net/minecraftforge/fmlearlydisplay/1.20.1-47.4.29/fmlearlydisplay-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlearlydisplay/1.20.1-47.4.29/fmlearlydisplay-1.20.1-47.4.29.jar",
+                    "sha1": "08bd6716a193988adb1f3a5b5bc7032c6e866218",
                     "size": 170513
                 }
             }
         },
         {
-            "name": "net.minecraftforge:fmlloader:1.20.1-47.4.20",
+            "name": "net.minecraftforge:fmlloader:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/fmlloader/1.20.1-47.4.20/fmlloader-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlloader/1.20.1-47.4.20/fmlloader-1.20.1-47.4.20.jar",
-                    "sha1": "8798bdd148d476c7ec54d8156f88de5e243c2dfb",
-                    "size": 270672
+                    "path": "net/minecraftforge/fmlloader/1.20.1-47.4.29/fmlloader-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/fmlloader/1.20.1-47.4.29/fmlloader-1.20.1-47.4.29.jar",
+                    "sha1": "f5e1a5315fd58dac53a85327f29eb1dafbe326cd",
+                    "size": 270957
                 }
             }
         },
         {
-            "name": "net.minecraftforge:forge:1.20.1-47.4.20:universal",
+            "name": "net.minecraftforge:forge:1.20.1-47.4.29:universal",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/forge/1.20.1-47.4.20/forge-1.20.1-47.4.20-universal.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.20/forge-1.20.1-47.4.20-universal.jar",
-                    "sha1": "3257f939fee3e7f605b39ada3821728e7592f0da",
-                    "size": 2507935
+                    "path": "net/minecraftforge/forge/1.20.1-47.4.29/forge-1.20.1-47.4.29-universal.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.29/forge-1.20.1-47.4.29-universal.jar",
+                    "sha1": "f647854d2c00bc55fe3e866f94c2d699a131bc33",
+                    "size": 2531046
                 }
             }
         },
@@ -522,35 +522,35 @@
             }
         },
         {
-            "name": "net.minecraftforge:javafmllanguage:1.20.1-47.4.20",
+            "name": "net.minecraftforge:javafmllanguage:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/javafmllanguage/1.20.1-47.4.20/javafmllanguage-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/javafmllanguage/1.20.1-47.4.20/javafmllanguage-1.20.1-47.4.20.jar",
-                    "sha1": "c354b21002937b393c4f86163a98dccdf1d51e72",
-                    "size": 16851
+                    "path": "net/minecraftforge/javafmllanguage/1.20.1-47.4.29/javafmllanguage-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/javafmllanguage/1.20.1-47.4.29/javafmllanguage-1.20.1-47.4.29.jar",
+                    "sha1": "fec026d9bcb93a85ef7a7cf841ba9221fabb8380",
+                    "size": 16852
                 }
             }
         },
         {
-            "name": "net.minecraftforge:lowcodelanguage:1.20.1-47.4.20",
+            "name": "net.minecraftforge:lowcodelanguage:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/lowcodelanguage/1.20.1-47.4.20/lowcodelanguage-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/lowcodelanguage/1.20.1-47.4.20/lowcodelanguage-1.20.1-47.4.20.jar",
-                    "sha1": "865d75f8c18329ddb31db5856701ab86609108b5",
-                    "size": 7394
+                    "path": "net/minecraftforge/lowcodelanguage/1.20.1-47.4.29/lowcodelanguage-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/lowcodelanguage/1.20.1-47.4.29/lowcodelanguage-1.20.1-47.4.29.jar",
+                    "sha1": "7b1a33a5c123c5b422d31a7e16abf4c2b86e82cc",
+                    "size": 7395
                 }
             }
         },
         {
-            "name": "net.minecraftforge:mclanguage:1.20.1-47.4.20",
+            "name": "net.minecraftforge:mclanguage:1.20.1-47.4.29",
             "downloads": {
                 "artifact": {
-                    "path": "net/minecraftforge/mclanguage/1.20.1-47.4.20/mclanguage-1.20.1-47.4.20.jar",
-                    "url": "https://maven.minecraftforge.net/net/minecraftforge/mclanguage/1.20.1-47.4.20/mclanguage-1.20.1-47.4.20.jar",
-                    "sha1": "0af599930362212ae937e392709f49047e6abbbf",
-                    "size": 4994
+                    "path": "net/minecraftforge/mclanguage/1.20.1-47.4.29/mclanguage-1.20.1-47.4.29.jar",
+                    "url": "https://maven.minecraftforge.net/net/minecraftforge/mclanguage/1.20.1-47.4.29/mclanguage-1.20.1-47.4.29.jar",
+                    "sha1": "15e23258cfa355df6c6dabc96ad733e0b91ce238",
+                    "size": 4995
                 }
             }
         },

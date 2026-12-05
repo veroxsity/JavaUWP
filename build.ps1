@@ -466,6 +466,8 @@ if (-not (Test-Path $recommendedModsSource)) {
 Copy-Item $recommendedModsSource (Join-Path $pkg "runtime\recommended-mods.json") -Force
 Write-Host "Recommended mods: $recommendedModsSource"
 
+& (Join-Path $root "scripts\build-bandit-pack.ps1") -OutFile (Join-Path $pkg "runtime\modpacks\bandit-pack.mrpack")
+
 # the launcher shows this when it cannot reach GitHub for a newer copy
 $changelogSource = Join-Path $root "CHANGELOG.md"
 if (-not (Test-Path $changelogSource)) {
@@ -863,6 +865,14 @@ if (Test-Path $screenshotSource) {
     Ensure-Dir $screenshotTarget
     Copy-Item -Force (Join-Path $screenshotSource "*.png") $screenshotTarget
     Write-Host "Copied menu screenshot assets from $screenshotSource"
+}
+
+$spriteSource = Join-Path $root "MC.Xbox\Assets\sprites"
+if (Test-Path $spriteSource) {
+    $spriteTarget = Join-Path $pkg "Assets\sprites"
+    Ensure-Dir $spriteTarget
+    Copy-Item -Force (Join-Path $spriteSource "*.png") $spriteTarget
+    Write-Host "Copied menu sprites from $spriteSource"
 }
 
 function Copy-PackagedJre {

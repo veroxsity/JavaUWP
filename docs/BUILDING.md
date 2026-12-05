@@ -29,15 +29,17 @@ Forge and NeoForge preparation download their matching official installer automa
 
 Default versions live in `scripts/config.ps1`. The multi target catalog lives in `config\versions.tsv`. Recommended Modrinth project slugs live in `config\recommended-mods.json`, keyed by loader and Minecraft version. Every catalog target needs an entry, including an empty array when there are no recommendations yet.
 
+The Bandit Pack lives in `config\bandit-pack`. `pack.json` lists its mods, text and servers, `overrides` holds the files copied into the profile, and `modrinth.index.json` pins the exact mod files. Run `scripts\update-bandit-pack.ps1` after changing the mod list, name, summary or version, or to move the mods to their newest release. It stops if a mod needs a library that is not in `pack.json`. `build.ps1` calls `scripts\build-bandit-pack.ps1` to package it as `runtime\modpacks\bandit-pack.mrpack`.
+
 Current defaults:
 
 - Minecraft: `1.21.11`
 - Asset index: `29`
-- Fabric Loader: `0.19.5`
+- Fabric Loader: `0.20.1`
 - Java release: `21`
 - JNA: `5.17.0`
 
-The default target is `1.21.11 + Fabric 0.19.5`. The catalog includes every stable Minecraft version from 1.21 through 26.2 for Fabric and NeoForge. Forge is included for each of those versions except 1.21.2, where no Forge loader was published. These modern targets remain experimental until they have been tested on Xbox hardware.
+The default target is `1.21.11 + Fabric 0.20.1`. The catalog includes every stable Minecraft version from 1.21 through 26.2 for Fabric and NeoForge. Forge is included for each of those versions except 1.21.2, where no Forge loader was published. These modern targets remain experimental until they have been tested on Xbox hardware.
 
 Build every configured target and retain staged package contents with:
 
@@ -51,7 +53,7 @@ The validator checks the staged package against every catalog row. It does not b
 The main build accepts temporary overrides:
 
 ```powershell
-.\build.ps1 -McVersion 1.21.11 -FabricLoader 0.19.5 -AssetIndex 29
+.\build.ps1 -McVersion 1.21.11 -FabricLoader 0.20.1 -AssetIndex 29
 ```
 
 These values are passed into setup helpers and into the generated `runtime_config.h` header used across `MC.Xbox/` host modules.
@@ -160,7 +162,7 @@ It takes several hundred megabytes on a cold cache, which is why `build.ps1` doe
 To prepare a target other than the default:
 
 ```powershell
-.\scripts\setup.ps1 -MinecraftVersion 1.20.1 -FabricLoaderVersion 0.19.5
+.\scripts\setup.ps1 -MinecraftVersion 1.20.1 -FabricLoaderVersion 0.20.1
 ```
 
 `compat_mod\build_compat_mod.ps1` and `controller_mod\fabric\build_fabric_controller_mod.ps1` both call it themselves when a target's client jar is missing, so per target preparation is usually automatic.
@@ -196,6 +198,7 @@ securejarhandler-uwp-patch.jar
 runtime\bundled-mods\
 runtime\version_catalog.tsv
 runtime\recommended-mods.json
+runtime\modpacks\bandit-pack.mrpack
 runtime\manifests\
 runtime\version-mods\
 runtime\log_configs\
@@ -242,8 +245,8 @@ Setup remaps the client with TinyRemapper and waits for a successful process exi
 After setup, these local build cache paths should exist:
 
 ```text
-staging\cache\gameDir\libraries\net\fabricmc\fabric-loader\0.19.5\fabric-loader-0.19.5.jar
-staging\cache\gameDir\.fabric\remappedJars\minecraft-1.21.11-0.19.5\client-intermediary.jar
+staging\cache\gameDir\libraries\net\fabricmc\fabric-loader\0.20.1\fabric-loader-0.20.1.jar
+staging\cache\gameDir\.fabric\remappedJars\minecraft-1.21.11-0.20.1\client-intermediary.jar
 staging\cache\natives-1.21.11\
 ```
 
@@ -266,8 +269,8 @@ Or build a specific Forge target into `runtime\version-mods\`:
 ```powershell
 .\controller_mod\forge\build_forge_controller_mod.ps1 `
   -MinecraftVersion 1.20.1 `
-  -ForgeVersion 1.20.1-47.4.20 `
-  -OutputDir .\runtime\version-mods\1.20.1-forge-47.4.20
+  -ForgeVersion 1.20.1-47.4.29 `
+  -OutputDir .\runtime\version-mods\1.20.1-forge-47.4.29
 ```
 
 ## Patch Fabric Loader

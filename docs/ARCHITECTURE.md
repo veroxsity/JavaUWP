@@ -215,6 +215,7 @@ Changing the default target requires updating `scripts/config.ps1` and usually `
 | Change downloads or repair behavior | `launch/runtime_manager.cpp` |
 | Change Modrinth install behavior | `mods/mods_browser.cpp` |
 | Change recommended mods | `config/recommended-mods.json` |
+| Change the Bandit Pack | `config/bandit-pack/`, then run `scripts/update-bandit-pack.ps1` |
 | Change remote uploads | `net/remote_file_server.cpp` |
 | Change native mouse behavior | `MC.Xbox/App.cpp`, `glfw_shim/glfw_uwp.cpp`, `ui/launcher_mouse.cpp` |
 

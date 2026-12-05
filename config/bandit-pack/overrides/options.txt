@@ -1,0 +1,17 @@
+version:4671
+graphicsPreset:"custom"
+renderDistance:10
+simulationDistance:6
+cutoutLeaves:false
+renderClouds:"fast"
+particles:1
+entityShadows:false
+biomeBlendRadius:1
+mipmapLevels:2
+entityDistanceScaling:0.75
+onboardAccessibility:false
+skipMultiplayerWarning:true
+joinedFirstServer:true
+tutorialStep:none
+realmsNotifications:false
+lastServer:play.banditvault.co.uk

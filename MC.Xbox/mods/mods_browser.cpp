@@ -109,6 +109,94 @@ static std::wstring ModIconCachePath(const std::wstring& runtimeRoot, const std:
     return runtimeRoot + L"\\mod-icons\\" + SafeFileName(projectId) + L".img";
 }
 
+static const wchar_t kBanditPackId[] = L"__bandit_pack__";
+
+struct BanditPackInfo {
+    std::wstring name;
+    std::wstring summary;
+    std::wstring version;
+    LaunchTarget target;
+    int mods = 0;
+};
+
+static std::wstring BanditPackPath() {
+    return GetExecutableDir() + L"\\runtime\\modpacks\\bandit-pack.mrpack";
+}
+
+static bool IsBanditPack(const ModCard& card) {
+    return card.projectId == kBanditPackId;
+}
+
+static bool ReadBanditPackInfo(BanditPackInfo& info) {
+    using namespace winrt::Windows::Data::Json;
+    std::wstring text;
+    if (!ReadZipTextFile(BanditPackPath(), "modrinth.index.json", text)) return false;
+    try {
+        const JsonObject root = JsonObject::Parse(winrt::hstring(text));
+        info.name = JsonStringOrEmpty(root, L"name");
+        info.summary = JsonStringOrEmpty(root, L"summary");
+        info.version = JsonStringOrEmpty(root, L"versionId");
+        if (root.HasKey(L"files") && root.GetNamedValue(L"files").ValueType() == JsonValueType::Array) {
+            info.mods = static_cast<int>(root.GetNamedArray(L"files").Size());
+        }
+        const JsonObject deps = root.GetNamedObject(L"dependencies");
+        info.target.minecraftVersion = JsonStringOrEmpty(deps, L"minecraft");
+        static const std::pair<const wchar_t*, const wchar_t*> kLoaders[] = {
+            { L"fabric-loader", L"fabric" },
+            { L"quilt-loader", L"quilt" },
+            { L"neoforge", L"neoforge" },
+            { L"forge", L"forge" },
+        };
+        for (const auto& loader : kLoaders) {
+            if (!deps.HasKey(loader.first)) continue;
+            info.target.loader = loader.second;
+            info.target.loaderVersion = JsonStringOrEmpty(deps, loader.first);
+            break;
+        }
+    } catch (...) {
+        return false;
+    }
+    return !info.name.empty() && !info.target.minecraftVersion.empty() && !info.target.loader.empty();
+}
+
+static bool FindBanditPackTarget(const std::vector<LaunchTarget>& catalog, LaunchTarget& out) {
+    BanditPackInfo info;
+    if (!ReadBanditPackInfo(info)) return false;
+    bool found = false;
+    for (const LaunchTarget& t : catalog) {
+        if (t.minecraftVersion != info.target.minecraftVersion || t.loader != info.target.loader) continue;
+        if (!found || t.loaderVersion == info.target.loaderVersion) {
+            out = t;
+            found = true;
+        }
+        if (t.loaderVersion == info.target.loaderVersion) break;
+    }
+    return found;
+}
+
+static void PinBanditPack(std::vector<ModCard>& cards, const std::wstring& query) {
+    BanditPackInfo info;
+    if (!ReadBanditPackInfo(info)) {
+        WriteLogF(L"Bandit Pack missing or unreadable: %s", BanditPackPath().c_str());
+        return;
+    }
+    ModCard card;
+    card.projectId = kBanditPackId;
+    card.slug = L"bandit-pack";
+    card.title = info.name;
+    card.description = info.summary;
+    card.status = TrFormat(L"Made for Xbox  -  {0} mods", { std::to_wstring(info.mods) });
+    card.iconPath = GetExecutableDir() + L"\\Assets\\Square150x150Logo.png";
+    card.filePath = BanditPackPath();
+    card.kind = ContentKind::Modpack;
+    if (!query.empty() && ToLowerW(card.title + L" " + card.description).find(ToLowerW(query)) == std::wstring::npos) return;
+    cards.insert(cards.begin(), card);
+}
+
+static int PinnedCardCount(const std::vector<ModCard>& cards) {
+    return !cards.empty() && IsBanditPack(cards.front()) ? 1 : 0;
+}
+
 static const char* ModrinthProjectType(ContentKind kind) {
     switch (kind) {
     case ContentKind::Modpack: return "modpack";
@@ -1216,6 +1304,14 @@ static bool ResolveModrinthProjectFile(const std::wstring& idOrSlug, const wchar
 }
 
 static bool InstallModpack(const ModCard& card, const std::wstring& runtimeRoot, const std::wstring& profileId, std::wstring& error, const std::string& gameVersion, const std::string& loaderId) {
+    if (IsBanditPack(card)) {
+        SetInstallStatus(TrFormat(L"Installing {0}...", { card.title }));
+        std::wstring skippedNote;
+        const bool ok = InstallModpackFromFile(BanditPackPath(), runtimeRoot, profileId, error, &skippedNote, MakeInstallProgress);
+        if (ok && !skippedNote.empty()) error = skippedNote;
+        return ok;
+    }
+
     const std::wstring idOrSlug = !card.projectId.empty() ? card.projectId : card.slug;
 
     SetInstallStatus(TrFormat(L"Resolving {0}...", { card.title }));
@@ -1477,6 +1573,17 @@ static void FetchProjectDetail(const std::wstring& idOrSlug, std::wstring& body,
     }
 }
 
+static void LoadBanditPackDetail(std::wstring& body, std::wstring& meta, std::vector<std::pair<UINT32, UINT32>>& bold, std::vector<std::pair<UINT32, UINT32>>& head) {
+    BanditPackInfo info;
+    if (ReadBanditPackInfo(info)) {
+        meta = TrFormat(L"Version {0}  -  Minecraft {1}  -  {2} mods",
+            { info.version, TargetShortText(info.target), std::to_wstring(info.mods) });
+    }
+    std::wstring raw;
+    if (ReadZipTextFile(BanditPackPath(), "about.md", raw)) body = CleanMarkdown(raw, bold, head);
+    if (body.empty()) body = Tr(L"No description provided.");
+}
+
 static std::atomic<unsigned> g_detailReqId{0};
 static std::mutex g_detailMutex;
 static unsigned g_detailReadyId = 0;
@@ -1488,10 +1595,13 @@ static unsigned StartDetailFetch(const ModCard& card) {
     const unsigned id = ++g_detailReqId;
     const std::wstring idOrSlug = !card.projectId.empty() ? card.projectId : card.slug;
     const ModSource source = card.source;
-    std::thread([id, idOrSlug, source]() {
+    const bool banditPack = IsBanditPack(card);
+    std::thread([id, idOrSlug, source, banditPack]() {
         std::wstring body, meta;
         std::vector<std::pair<UINT32, UINT32>> bold, head;
-        if (source == ModSource::CurseForge) {
+        if (banditPack) {
+            LoadBanditPackDetail(body, meta, bold, head);
+        } else if (source == ModSource::CurseForge) {
             curseforge::FetchDetail(idOrSlug, body, meta, bold, head);
         } else {
             FetchProjectDetail(idOrSlug, body, meta, bold, head);
@@ -1887,6 +1997,7 @@ static void FetchModsTab(AuthUiState& state, const std::wstring& runtimeRoot) {
         if (!FetchRecommendedMods(runtimeRoot, modsTarget, all, error)) {
             state.status = error.empty() ? Tr(L"Could not load recommended") : error;
             state.isError = true;
+            PinBanditPack(state.modsCards, query);
             return;
         }
         if (query.empty()) {
@@ -1908,10 +2019,12 @@ static void FetchModsTab(AuthUiState& state, const std::wstring& runtimeRoot) {
         state.status = state.modsCards.empty()
             ? Tr(L"No recommended mods")
             : TrFormat(L"{0} recommended", { std::to_wstring(state.modsCards.size()) });
+        PinBanditPack(state.modsCards, query);
         return;
     }
 
     const ModsTabInfo& tab = ModsTabAt(state.selectedModsTab);
+    const bool pinPack = state.selectedModsTab == modstab::kModpacks;
     std::wstring error;
     int total = 0;
     if (!FetchTabPage(state, runtimeRoot, 0, state.modsCards, total, error)) {
@@ -1919,6 +2032,7 @@ static void FetchModsTab(AuthUiState& state, const std::wstring& runtimeRoot) {
             ? (TrFormat(L"Could not load {0}", { modsource::DisplayName(state.modsSource) }))
             : error;
         state.isError = true;
+        if (pinPack) PinBanditPack(state.modsCards, query);
         return;
     }
 
@@ -1928,6 +2042,7 @@ static void FetchModsTab(AuthUiState& state, const std::wstring& runtimeRoot) {
     state.status = state.modsCards.empty()
         ? TrFormat(L"No {0} found", { Tr(ContentNoun(tab.kind, true)) })
         : TrFormat(L"{0} of {1}", { std::to_wstring(state.modsCards.size()), std::to_wstring(total) });
+    if (pinPack) PinBanditPack(state.modsCards, query);
 }
 
 static std::future<std::pair<unsigned long long, AuthUiState>> g_browseJob;
@@ -1950,12 +2065,14 @@ static void StartBrowseJob() {
                 int total = request.modsTotalHits;
                 std::wstring error;
                 const int before = static_cast<int>(request.modsCards.size());
-                if (!FetchTabPage(request, root, before, request.modsCards, total, error)) {
+                const int pinned = PinnedCardCount(request.modsCards);
+                if (!FetchTabPage(request, root, before - pinned, request.modsCards, total, error)) {
                     request.isError = true; request.status = error;
                 } else {
+                    const int fetched = static_cast<int>(request.modsCards.size()) - pinned;
                     request.modsTotalHits = total;
-                    request.modsExhausted = static_cast<int>(request.modsCards.size()) >= total;
-                    request.status = TrFormat(L"{0} of {1}", { std::to_wstring(request.modsCards.size()), std::to_wstring(total) });
+                    request.modsExhausted = fetched >= total;
+                    request.status = TrFormat(L"{0} of {1}", { std::to_wstring(fetched), std::to_wstring(total) });
                     QueueModIconsAppend(request.modsCards, static_cast<size_t>(before));
                 }
             } else { FetchModsTab(request, root); }
@@ -2302,6 +2419,11 @@ void ShowModsPage(
         {
             std::lock_guard<std::mutex> lk(g_modsSearchMutex);
             buf = g_modsSearchBuffer;
+        }
+        if (raccoon_walk::IsCallWord(buf) && renderer &&
+            !raccoon_walk::Walking(state.raccoonStartedAt, GetTickCount64(), renderer->Width(), renderer->Height())) {
+            state.raccoonStartedAt = GetTickCount64();
+            WriteLog(L"Mods search called the raccoon");
         }
         if (buf != loadedQuery) {
             state.modsSearchQuery = buf;
@@ -2806,12 +2928,18 @@ void ShowModsPage(
                 state.modsDetailOpen = false;
                 state.status.clear();
             } else if ((selectDown && !selectWasDown) || (enterDown && !enterWasDown) || clickActivate) {
+                LaunchTarget packTarget;
                 if (state.modsCompatWarn && !state.modsCompatAcked) {
                     state.modsCompatAcked = true;
                     state.status = Tr(L"Press install again to add it anyway");
                     state.isError = false;
-                } else {
+                } else if (!IsBanditPack(state.modsDetailCard)) {
                     StartInstallJob(state.modsDetailCard, runtimeRoot, CurrentModsTarget(state));
+                } else if (FindBanditPackTarget(state.modsTargets, packTarget)) {
+                    StartInstallJob(state.modsDetailCard, runtimeRoot, packTarget);
+                } else {
+                    state.status = Tr(L"This launcher build has no Minecraft version the Bandit Pack can use");
+                    state.isError = true;
                 }
             } else if (upDown && !upWasDown) {
                 state.modsDetailScroll = (std::max)(0, state.modsDetailScroll - 2);

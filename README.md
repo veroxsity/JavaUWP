@@ -49,6 +49,7 @@ Use the **Mods** page to manage profiles and install content. Start **Remote Fil
 - Separate profiles for different Minecraft versions, loaders and mod setups.
 - Modrinth and CurseForge browsing for mods, modpacks, resource packs and shaders.
 - Recommended mods filtered for the selected launch target.
+- The Bandit Pack, a ready to play 1.21.11 Fabric profile with performance mods, console settings and the Bandit Launcher server in Multiplayer.
 - Bundled Bandit Controller support for targets that list a controller provider.
 - Profile backups and restore options, including undoing the last deleted profile.
 - Remote Files for managing profiles and worlds through a browser on the local network.
@@ -57,7 +58,7 @@ Use the **Mods** page to manage profiles and install content. Start **Remote Fil
 
 ## Minecraft versions
 
-The default target is **1.21.11 + Fabric 0.19.5**, using Java 21. The catalog also includes these targets.
+The default target is **1.21.11 + Fabric 0.20.1**, using Java 21. The catalog also includes these targets.
 
 | Minecraft version | Loaders in the catalog | Status |
 | --- | --- | --- |
@@ -70,7 +71,7 @@ The default target is **1.21.11 + Fabric 0.19.5**, using Java 21. The catalog al
 | `1.16.5` | Fabric | Testing. |
 | `1.12.2` | Forge | Experimental. Forge runs through Cleanroom, and the controller works the same as on newer versions. Vanilla 1.12.2 is not supported. |
 
-Fabric uses **0.19.5** on listed targets from `1.20.1` onward, and **0.14.25** on `1.19.2` and `1.16.5`. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
+Fabric uses **0.20.1** on listed targets from `1.20.1` onward, and **0.14.25** on `1.19.2` and `1.16.5`. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
 
 A catalog entry is not proof that the game or every mod works on Xbox. A target needs its launch files and bundled support files in the installed package. Experimental targets still need testing, and available targets can differ between builds. Check the installed launcher's target list and the release notes.
 
@@ -79,6 +80,8 @@ A catalog entry is not proof that the game or every mod works on Xbox. A target 
 Choose the profile and launch target before installing content. Mods must match both the Minecraft version and loader, and must work inside the Xbox UWP sandbox.
 
 The Mods page includes **Popular**, **Latest**, **Recommended**, **Modpacks**, **Resource packs** and **Shaders** tabs. Switch between Modrinth and CurseForge using the source selector or launcher Settings.
+
+**The Bandit Pack** is at the top of the Modpacks and Recommended tabs. It is a Minecraft 1.21.11 Fabric profile with mods that help the game run smoothly on Xbox, settings picked for the console and the Bandit Launcher server in the Multiplayer list. Installing it makes a new profile and downloads the mods from Modrinth.
 
 **CurseForge needs a personal API key.** Start Remote Files and add it under **Settings**, then select CurseForge in the launcher. Modrinth does not need a key.
 

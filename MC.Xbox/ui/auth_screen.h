@@ -7,6 +7,7 @@
 #include "mod_source.h"
 #include "mods_ui_globals.h"
 #include "profiles.h"
+#include "raccoon_walk.h"
 #include "themes.h"
 
 #include <d2d1_1.h>
@@ -137,6 +138,8 @@ public:
         return true;
     }
 
+    void FreezeClock(ULONGLONG ms) { frozenNow_ = ms; }
+
     bool SaveFramePng(const std::wstring& path) {
         if (!targetBitmap_ || !wicFactory_) return false;
 
@@ -215,6 +218,7 @@ public:
             DrawDeviceCode(state);
         }
 
+        DrawRaccoon(state.raccoonStartedAt);
         FinishDraw();
     }
 
@@ -489,6 +493,61 @@ private:
             y += h + (play ? 14.0f : 4.0f);
         }
         mainMenuRectCount_ = kMainMenuItems;
+
+        if (state.storageTotalBytes > 0) {
+            DrawStorage(state.storageUsedBytes, state.storageTotalBytes, menuRight);
+        }
+    }
+
+    static std::wstring StorageSizeText(unsigned long long bytes) {
+        const double gb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
+        wchar_t buf[32];
+        if (gb >= 1024.0) {
+            swprintf_s(buf, L"%.2f TB", gb / 1024.0);
+        } else if (gb >= 100.0) {
+            swprintf_s(buf, L"%.0f GB", gb);
+        } else if (gb >= 1.0) {
+            swprintf_s(buf, L"%.1f GB", gb);
+        } else {
+            swprintf_s(buf, L"%.0f MB", gb * 1024.0);
+        }
+        return buf;
+    }
+
+    void DrawStorage(unsigned long long used, unsigned long long total, float right) {
+        const float frac = (std::min)(1.0f, static_cast<float>(static_cast<double>(used) / static_cast<double>(total)));
+        const bool nearlyFull = frac >= 0.9f;
+        const std::wstring text = TrFormat(L"Storage: {0} of {1} used", { StorageSizeText(used), StorageSizeText(total) });
+
+        const float barTop = B_ - 8.0f;
+        DrawText(text.c_str(), smallMid_.Get(), D2D1::RectF(L_, barTop - 44.0f, right, barTop - 8.0f), nearlyFull ? danger_ : muted_);
+
+        const D2D1_RECT_F bar = D2D1::RectF(L_, barTop, right, barTop + 8.0f);
+        FillRound(bar, MakeBrush(pal_.shade, 0.55f), 4.0f);
+        FillRound(D2D1::RectF(bar.left, bar.top, bar.left + (std::max)(8.0f, (bar.right - bar.left) * frac), bar.bottom),
+            nearlyFull ? danger_ : accent_, 4.0f);
+    }
+
+    void DrawRaccoon(unsigned long long startedAt) {
+        const ULONGLONG now = Now();
+        if (raccoonSheetMissing_ || startedAt == 0 || now < startedAt) return;
+        const raccoon_walk::Frame f = raccoon_walk::At(now - startedAt, width_, height_, B_ + T_ * 0.5f);
+        if (f.done) return;
+
+        ComPtr<ID2D1Bitmap1> sheet = GetCachedBitmap(GetExecutableDir() + L"\\Assets\\sprites\\raccoon-walk.png");
+        if (!sheet) {
+            raccoonSheetMissing_ = true;
+            WriteLog(L"Raccoon sheet missing, skipping the walk");
+            return;
+        }
+
+        const float s = displayScale_ > 0.0f ? displayScale_ : 1.0f;
+        const float left = std::round(f.left * s) / s;
+        const float top = std::round(f.top * s) / s;
+        const D2D1_RECT_F dest = D2D1::RectF(left, top, left + f.width, top + f.height);
+        const D2D1_RECT_F src = D2D1::RectF(f.sourceX, f.sourceY,
+            f.sourceX + raccoon_walk::kFrameW, f.sourceY + raccoon_walk::kFrameH);
+        d2dContext_->DrawBitmap(sheet.Get(), &dest, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, &src, nullptr);
     }
 
     void DrawProgress(const AuthUiState& state) {
@@ -1477,7 +1536,11 @@ private:
     D3D_DRIVER_TYPE d3dDriverType_ = D3D_DRIVER_TYPE_UNKNOWN;
     bool presentOkLogged_ = false;
     bool deviceRecoveryNeeded_ = false;
+    bool raccoonSheetMissing_ = false;
+    ULONGLONG frozenNow_ = 0;
     bool offscreen_ = false;
+
+    ULONGLONG Now() const { return frozenNow_ ? frozenNow_ : GetTickCount64(); }
 
     void ResetDeviceResources() {
         if (d2dContext_) d2dContext_->SetTarget(nullptr);
@@ -1917,7 +1980,7 @@ private:
     }
 
     void DrawScreenshots(D2D1_RECT_F rect) {
-        const ULONGLONG nowMs = GetTickCount64();
+        const ULONGLONG nowMs = Now();
         if (screenshotPaths_.empty() || nowMs - screenshotsScanTick_ > 10000) {
             ScanScreenshots();
             screenshotsScanTick_ = nowMs;

@@ -17,6 +17,7 @@
 #include "update_check.h"
 
 #include <chrono>
+#include <random>
 #include <thread>
 
 #include <wrl.h>
@@ -801,6 +802,15 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
     WriteLog(L"Settings page closed");
 }
 
+static bool g_raccoonVisited = false;
+constexpr ULONGLONG kRaccoonIdleMs = 20000;
+
+static bool RaccoonVisitsThisTime() {
+    if (g_raccoonVisited) return false;
+    std::random_device rd;
+    return rd() % 100 == 0;
+}
+
 MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authConfig, const std::wstring& runtimeRoot) {
     AuthScreenRenderer rendererInstance;
     AuthScreenRenderer* renderer = nullptr;
@@ -833,8 +843,21 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
 
     float previousMouseX = -1;
     float previousMouseY = -1;
+    ULONGLONG storageCheckedAt = 0;
+    bool raccoonDue = RaccoonVisitsThisTime();
+    ULONGLONG lastInputAt = GetTickCount64();
     WriteLog(L"Main menu opened");
     while (true) {
+        const ULONGLONG now = GetTickCount64();
+        if (storageCheckedAt == 0 || now - storageCheckedAt > 5000) {
+            storageCheckedAt = now;
+            ULARGE_INTEGER freeToUs = {};
+            ULARGE_INTEGER total = {};
+            if (GetDiskFreeSpaceExW(runtimeRoot.c_str(), &freeToUs, &total, nullptr) && total.QuadPart > 0) {
+                state.storageTotalBytes = total.QuadPart;
+                state.storageUsedBytes = total.QuadPart - (std::min)(freeToUs.QuadPart, total.QuadPart);
+            }
+        }
         LauncherMouse& mouse = LauncherMouseInstance();
         mouse.Update(renderer->Width(), renderer->Height());
         const bool mouseClicked = mouse.TakeClick();
@@ -863,6 +886,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             updates::Offer offer;
             if (updates::TakeOffer(offer)) {
                 ShowChangelogScreen(window, renderer, state, &offer);
+                lastInputAt = GetTickCount64();
                 continue;
             }
         }
@@ -883,6 +907,16 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             ABI::Windows::System::VirtualKey_Space,
             ABI::Windows::System::VirtualKey_GamepadA
         });
+
+        if (upDown || downDown || selectDown || mouseMoved || mouseClicked) {
+            lastInputAt = now;
+        }
+        if (raccoonDue && !g_raccoonVisited && now - lastInputAt > kRaccoonIdleMs) {
+            raccoonDue = false;
+            g_raccoonVisited = true;
+            state.raccoonStartedAt = now;
+            WriteLog(L"Main menu: the raccoon is visiting");
+        }
 
         if (upDown && !upWasDown) {
             selected = (selected + kMainMenuItems - 1) % kMainMenuItems;
@@ -928,6 +962,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 SleepWithAuthUi(renderer, state, 350);
                 return MainMenuAction::SignOut;
             }
+            lastInputAt = GetTickCount64();
         }
 
         upWasDown = upDown;

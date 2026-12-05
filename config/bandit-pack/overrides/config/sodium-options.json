@@ -1,0 +1,13 @@
+{
+  "performance": {
+    "chunk_build_defer_mode": "ALWAYS"
+  },
+  "advanced": {
+    "use_advanced_staging_buffers": false,
+    "cpu_render_ahead_limit": 1
+  },
+  "notifications": {
+    "has_cleared_donation_button": true,
+    "has_seen_donation_prompt": true
+  }
+}

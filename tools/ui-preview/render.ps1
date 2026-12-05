@@ -1,7 +1,8 @@
 # renders launcher screens to png on a pc, no appx build, deploy or console install
 param(
     [string]$OutDir,
-    [string]$Language
+    [string]$Language,
+    [switch]$RaccoonWalk
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,7 +28,11 @@ Ensure-Dir $work
 if (-not $OutDir) { $OutDir = Join-Path $root ".local\ui-preview" }
 Ensure-Dir $OutDir
 # a renamed scene would otherwise leave its old png looking current
-Remove-Item (Join-Path $OutDir "*.png") -ErrorAction SilentlyContinue
+if ($RaccoonWalk) {
+    Remove-Item (Join-Path $OutDir "raccoon-walk\*.png") -ErrorAction SilentlyContinue
+} else {
+    Remove-Item (Join-Path $OutDir "*.png") -ErrorAction SilentlyContinue
+}
 
 $env:INCLUDE = "$mcBuildDir;$($tools.MsvcRoot)\include;${sdkRoot}Include\$sdkVer\ucrt;${sdkRoot}Include\$sdkVer\shared;${sdkRoot}Include\$sdkVer\um;${sdkRoot}Include\$sdkVer\winrt;${sdkRoot}Include\$sdkVer\cppwinrt;$jreSrc\include;$jreSrc\include\win32"
 $env:LIB = "$($tools.MsvcRoot)\lib\x64;${sdkRoot}Lib\$sdkVer\ucrt\x64;${sdkRoot}Lib\$sdkVer\um\x64"
@@ -51,6 +56,9 @@ finally {
 $screenshotTarget = Join-Path $work "Assets\screenshots"
 Ensure-Dir $screenshotTarget
 Copy-Item -Force (Join-Path $root "MC.Xbox\Assets\screenshots\*.png") $screenshotTarget
+$spriteTarget = Join-Path $work "Assets\sprites"
+Ensure-Dir $spriteTarget
+Copy-Item -Force (Join-Path $root "MC.Xbox\Assets\sprites\*.png") $spriteTarget
 # the launcher draws its logo from the tile image the package ships in Assets
 Copy-Item -Force (Join-Path $root "MC.Xbox\Assets\appx\Square150x150Logo.png") (Join-Path $work "Assets")
 
@@ -63,6 +71,9 @@ Ensure-Dir $themeTarget
 Remove-Item (Join-Path $themeTarget "*.json") -ErrorAction SilentlyContinue
 Copy-Item -Force (Join-Path $root "docs\themes\*.json") $themeTarget
 
-& (Join-Path $work "ui_preview.exe") $OutDir $Language
+$previewArgs = @($OutDir)
+if ($Language) { $previewArgs += $Language }
+if ($RaccoonWalk) { $previewArgs += "--raccoon-walk" }
+& (Join-Path $work "ui_preview.exe") @previewArgs
 if ($LASTEXITCODE -ne 0) { throw "ui preview render failed" }
 Write-Host "UI_PREVIEW_OK $OutDir"

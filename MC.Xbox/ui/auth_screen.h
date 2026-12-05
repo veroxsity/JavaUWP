@@ -953,7 +953,7 @@ private:
         const float itemGap = 8.0f;
 
         if (state.offlineAccounts.empty()) {
-            DrawText(Tr(L"No offline profiles created yet."), text_,
+            DrawText(Tr(L"No offline profiles created yet."), leadFormat_.Get(),
                 D2D1::RectF(L_, y, colRight, y + 60.0f), muted_);
             y += 80.0f;
         } else {

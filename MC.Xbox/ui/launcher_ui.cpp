@@ -911,7 +911,6 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
         renderer = &rendererInstance;
     }
 
-    // First, check for existing offline account or MSA session
     AuthUiState state;
     state.title = Tr(L"Signing in");
     state.showDeviceCode = false;
@@ -978,29 +977,44 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
     state.detail = Tr(L"Offline profiles are for single-player / local LAN only");
     RenderAuth(renderer, state);
 
-    bool upWasDown = false;
-    bool downWasDown = false;
-    bool selectWasDown = false;
-    bool backWasDown = false;
+    bool upWas = false;
+    bool downWas = false;
+    bool selectWas = false;
+    bool backWas = false;
 
     while (true) {
-        bool upDown = renderer->IsUpPressed();
-        bool downDown = renderer->IsDownPressed();
-        bool selectDown = renderer->IsSelectPressed();
-        bool backDown = renderer->IsBackPressed();
+        const bool upDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Up,
+            ABI::Windows::System::VirtualKey_GamepadDPadUp,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickUp
+        });
+        const bool downDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Down,
+            ABI::Windows::System::VirtualKey_GamepadDPadDown,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickDown
+        });
+        const bool selectDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Enter,
+            ABI::Windows::System::VirtualKey_Space,
+            ABI::Windows::System::VirtualKey_GamepadA
+        });
+        const bool backDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Escape,
+            ABI::Windows::System::VirtualKey_GamepadB
+        });
 
         // Navigation
-        if (upDown && !upWasDown && state.offlineAccountSelected > 0) {
+        if (upDown && !upWas && state.offlineAccountSelected > 0) {
             state.offlineAccountSelected--;
             RenderAuth(renderer, state);
         }
-        if (downDown && !downWasDown && state.offlineAccountSelected < static_cast<int>(state.offlineAccounts.size()) - 1) {
+        if (downDown && !downWas && state.offlineAccountSelected < static_cast<int>(state.offlineAccounts.size()) - 1) {
             state.offlineAccountSelected++;
             RenderAuth(renderer, state);
         }
 
         // Select offline account
-        if (selectDown && !selectWasDown && state.offlineAccountSelected >= 0) {
+        if (selectDown && !selectWas && state.offlineAccountSelected >= 0) {
             const auto& acc = state.offlineAccounts[state.offlineAccountSelected];
             out.username = acc.username;
             out.uuid = acc.uuid;
@@ -1013,125 +1027,14 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
             return true;
         }
 
-        // Create new offline account
-        int createHit = -1;
-        for (auto& [id, rect] : renderer->GetHitRegions()) {
-            if (id == launchhit::kOfflineAccountCreate) createHit = id;
-        }
-        if (selectDown && !selectWasDown && createHit != -1) {
-            state.showOfflineAccountSelect = false;
-            state.showCreateOfflineAccount = true;
-            state.createOfflineUsername = "";
-            state.createOfflineEditing = true;
-            state.createOfflineError = "";
-            state.title = Tr(L"Create Offline Profile");
-            state.status = Tr(L"Enter a username for your offline profile");
-            RenderAuth(renderer, state);
-
-            // Username input loop
-            while (state.showCreateOfflineAccount) {
-                upDown = renderer->IsUpPressed();
-                downDown = renderer->IsDownPressed();
-                selectDown = renderer->IsSelectPressed();
-                backDown = renderer->IsBackPressed();
-
-                // Handle text input for username
-                if (state.createOfflineEditing) {
-                    auto keys = renderer->TakeTextInput();
-                    for (const auto& key : keys) {
-                        if (key == L"" && !state.createOfflineUsername.empty()) {
-                            state.createOfflineUsername.pop_back();
-                        } else if (key != L"" && key != L"
-" && key != L"
-" && state.createOfflineUsername.size() < 16) {
-                            // Only allow alphanumeric and underscore
-                            wchar_t c = key[0];
-                            if (std::iswalnum(c) || c == L'_') {
-                                state.createOfflineUsername += std::string(1, static_cast<char>(c));
-                            }
-                        } else if ((key == L"
-" || key == L"
-") && !state.createOfflineUsername.empty()) {
-                            // Validate and create
-                            if (ValidateOfflineUsername(state.createOfflineUsername)) {
-                                OfflineAccount newAcc = CreateOfflineAccount(state.createOfflineUsername);
-                                if (SaveOfflineAccount(newAcc)) {
-                                    out.username = newAcc.username;
-                                    out.uuid = newAcc.uuid;
-                                    out.accessToken = "0";
-                                    out.userType = "legacy";
-                                    state.showCreateOfflineAccount = false;
-                                    state.status = TrFormat(L"Created {0} (Offline)", { a2w(newAcc.username.c_str()) });
-                                    RenderAuth(renderer, state);
-                                    SleepWithAuthUi(renderer, state, 500);
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (selectDown && !selectWasDown) {
-                    // Check if confirm create was pressed
-                    int confirmHit = -1;
-                    for (auto& [id, rect] : renderer->GetHitRegions()) {
-                        if (id == launchhit::kOfflineAccountConfirmCreate) confirmHit = id;
-                    }
-                    if (confirmHit != -1 && !state.createOfflineUsername.empty() && ValidateOfflineUsername(state.createOfflineUsername)) {
-                        OfflineAccount newAcc = CreateOfflineAccount(state.createOfflineUsername);
-                        if (SaveOfflineAccount(newAcc)) {
-                            out.username = newAcc.username;
-                            out.uuid = newAcc.uuid;
-                            out.accessToken = "0";
-                            out.userType = "legacy";
-                            state.showCreateOfflineAccount = false;
-                            state.status = TrFormat(L"Created {0} (Offline)", { a2w(newAcc.username.c_str()) });
-                            RenderAuth(renderer, state);
-                            SleepWithAuthUi(renderer, state, 500);
-                            return true;
-                        }
-                    }
-                }
-
-                if (backDown && !backWasDown) {
-                    if (state.createOfflineEditing) {
-                        state.createOfflineEditing = false;
-                    } else {
-                        state.showCreateOfflineAccount = false;
-                        state.showOfflineAccountSelect = true;
-                        state.title = Tr(L"Choose account type");
-                        state.offlineAccounts = LoadAllOfflineAccounts();
-                        state.status = Tr(L"Select an account or create a new one");
-                        RenderAuth(renderer, state);
-                    }
-                }
-
-                // Re-render
-                RenderAuth(renderer, state);
-                std::this_thread::sleep_for(std::chrono::milliseconds(16));
-            }
-        }
-
-        // Use Microsoft account
-        int msaHit = -1;
-        for (auto& [id, rect] : renderer->GetHitRegions()) {
-            if (id == launchhit::kOfflineAccountUseMsa) msaHit = id;
-        }
-        if (selectDown && !selectWasDown && msaHit != -1) {
-            state.showOfflineAccountSelect = false;
-            // Fall through to Microsoft sign-in flow
-            break;
-        }
-
-        if (backDown && !backWasDown) {
+        if (backDown && !backWas) {
             return false; // User cancelled
         }
 
-        upWasDown = upDown;
-        downWasDown = downDown;
-        selectWasDown = selectDown;
-        backWasDown = backDown;
-        RenderAuth(renderer, state);
+        upWas = upDown;
+        downWas = downDown;
+        selectWas = selectDown;
+        backWas = backDown;
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
@@ -1152,6 +1055,7 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
     state.qr = GenerateLoginQrMatrix("https://www.microsoft.com/link?otc=" + device.userCode);
     state.title = Tr(L"Microsoft sign-in");
     state.showDeviceCode = true;
+    state.showOfflineAccountSelect = false;
     state.progress = -1.0f;
     state.status = Tr(L"Waiting for Microsoft sign-in");
     state.detail = Tr(L"Use the account that owns Minecraft Java Edition.");

@@ -1,0 +1,67 @@
+name: CI Build
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build MC.Xbox.exe
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: "17"
+
+      - name: Export JDK 17 path
+        shell: powershell
+        run: |
+          "JDK17_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "JAVA17_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: "21"
+
+      - name: Export JDK 21 path
+        shell: powershell
+        run: |
+          "JAVA21_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "JDK21_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: "25"
+
+      - name: Clean generated outputs
+        shell: powershell
+        run: .\scripts\clean.ps1 -Apply
+
+      - name: Prepare build cache
+        shell: powershell
+        run: .\scripts\setup.ps1
+
+      - name: Build MC.Xbox.exe (compile check)
+        shell: powershell
+        run: .\build.ps1 -SkipStopAppProcesses -ReleaseChannel nightly -AppxVersion 1.0.0.1 -SkipVersionManifests -SkipVersionCompat
+

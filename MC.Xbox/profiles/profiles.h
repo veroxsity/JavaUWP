@@ -71,3 +71,6 @@ std::vector<std::wstring> ListProfileMods(const std::wstring& runtimeRoot, const
 std::wstring ProfileDisplayName(const std::wstring& runtimeRoot, const std::wstring& id);
 std::wstring ProfileDisplayTarget(const std::wstring& runtimeRoot, const std::wstring& id);
 
+std::wstring LatestProfileBackup(const std::wstring& runtimeRoot, const std::wstring& kind);
+std::wstring ProfileBackupDisplayName(const std::wstring& backupDir);
+int ProfileModCount(const std::wstring& runtimeRoot, const std::wstring& id);

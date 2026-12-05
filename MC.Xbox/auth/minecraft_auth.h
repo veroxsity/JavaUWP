@@ -7,6 +7,7 @@ struct LaunchAuthConfig {
     std::string username;
     std::string uuid;
     std::string accessToken;
+    std::string userType = "msa";  // "msa" for Microsoft, "legacy" for offline
     std::chrono::steady_clock::time_point expiresAt{};
 };
 

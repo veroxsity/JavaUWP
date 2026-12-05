@@ -572,7 +572,7 @@ public:
         for (;;) {
         bool repairDownloads = false;
         while (true) {
-            if (!authConfigReady && !ResolveLaunchAuthConfig(g_authWindow.Get(), authConfig)) {
+            if (!authConfigReady && !ResolveLaunchAuthConfig(g_authWindow.Get(), authConfig, exeDir)) {
                 WriteLog(L"Dynamic authentication failed");
                 Sleep(1000);
                 continue;
@@ -880,7 +880,7 @@ public:
         }
 
         if (std::chrono::steady_clock::now() + std::chrono::minutes(5) >= authConfig.expiresAt) {
-            authConfigReady = ResolveLaunchAuthConfig(g_authWindow.Get(), authConfig);
+            authConfigReady = ResolveLaunchAuthConfig(g_authWindow.Get(), authConfig, exeDir);
             if (!authConfigReady) continue;
         }
         g_minecraftRunning.store(true);

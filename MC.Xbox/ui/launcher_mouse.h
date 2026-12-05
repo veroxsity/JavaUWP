@@ -53,4 +53,10 @@ constexpr int kSourceBase = 500;
 constexpr int kCardBase = 1000;
 constexpr int kTargetItemBase = 100000;
 constexpr int kProfileGridBase = 200000;
+constexpr int kOfflineAccountSelect = 600;
+constexpr int kOfflineAccountCreate = 601;
+constexpr int kOfflineAccountUseMsa = 602;
+constexpr int kOfflineAccountConfirmCreate = 603;
+constexpr int kOfflineAccountDelete = 604;
 }
+

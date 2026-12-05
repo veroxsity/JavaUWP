@@ -26,6 +26,7 @@ struct Profile {
     std::wstring targetId;
     bool builtin = false;
     bool controllerModEnabled = true;
+    std::string offlineAccountId; // empty = Microsoft account, non-empty = offline account username
 };
 
 std::wstring ProfilesRoot(const std::wstring& runtimeRoot);
@@ -45,6 +46,7 @@ LaunchTarget ResolveProfileTarget(const std::wstring& runtimeRoot, const Profile
 
 std::vector<Profile> LoadProfiles(const std::wstring& runtimeRoot);
 std::wstring GetActiveProfileId(const std::wstring& runtimeRoot);
+std::string GetActiveProfileOfflineAccountId(const std::wstring& runtimeRoot);
 bool SetActiveProfileId(const std::wstring& runtimeRoot, const std::wstring& id);
 Profile GetProfileById(const std::wstring& runtimeRoot, const std::wstring& id);
 
@@ -69,6 +71,3 @@ std::vector<std::wstring> ListProfileMods(const std::wstring& runtimeRoot, const
 std::wstring ProfileDisplayName(const std::wstring& runtimeRoot, const std::wstring& id);
 std::wstring ProfileDisplayTarget(const std::wstring& runtimeRoot, const std::wstring& id);
 
-std::wstring LatestProfileBackup(const std::wstring& runtimeRoot, const std::wstring& kind);
-std::wstring ProfileBackupDisplayName(const std::wstring& backupDir);
-int ProfileModCount(const std::wstring& runtimeRoot, const std::wstring& id);

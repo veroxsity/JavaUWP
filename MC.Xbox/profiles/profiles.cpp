@@ -21,7 +21,6 @@ static std::recursive_mutex g_profilesMutex;
 
 const wchar_t kVanillaProfileId[] = L"vanilla";
 
-// GetNamedValue throws on a type mismatch, so each of these returns its default
 static std::wstring JsonStringOrEmpty(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key) {
     using namespace winrt::Windows::Data::Json;
     if (!key || !obj.HasKey(key)) return {};
@@ -33,6 +32,11 @@ static std::wstring JsonStringOrEmpty(const winrt::Windows::Data::Json::JsonObje
     } catch (...) {
     }
     return {};
+}
+
+static std::string JsonStringOrEmptyA(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key) {
+    std::wstring ws = JsonStringOrEmpty(obj, key);
+    return ws.empty() ? std::string() : w2a(ws.c_str());
 }
 
 static bool JsonBoolOrFalse(const winrt::Windows::Data::Json::JsonObject& obj, const wchar_t* key) {
@@ -66,7 +70,6 @@ std::wstring ProfileDir(const std::wstring& runtimeRoot, const std::wstring& id)
 std::wstring ProfileGameDir(const std::wstring& runtimeRoot, const std::wstring& id) { return ProfileDir(runtimeRoot, id) + L"\\game"; }
 std::wstring LegacyProfileModsDir(const std::wstring& runtimeRoot, const std::wstring& id) { return ProfileDir(runtimeRoot, id) + L"\\mods"; }
 std::wstring ProfileModsDir(const std::wstring& runtimeRoot, const std::wstring& id) { return ProfileGameDir(runtimeRoot, id) + L"\\mods"; }
-// outside game\mods so no loader ever scans it, and not profile\mods which gets migrated into game\mods
 std::wstring ProfileDisabledModsDir(const std::wstring& runtimeRoot, const std::wstring& id) { return ProfileDir(runtimeRoot, id) + L"\\disabled-mods"; }
 std::wstring ProfilesJsonPath(const std::wstring& runtimeRoot) { return ProfilesRoot(runtimeRoot) + L"\\profiles.json"; }
 std::wstring LegacyProfilesManifestPath(const std::wstring& runtimeRoot) { return ProfilesRoot(runtimeRoot) + L"\\profiles.txt"; }
@@ -210,11 +213,11 @@ LaunchTarget ResolveProfileTarget(const std::wstring& runtimeRoot, const Profile
 }
 Profile MakeBuiltinVanillaProfile() {
     const LaunchTarget def = DefaultLaunchTarget();
-    return { kVanillaProfileId, Tr(L"Vanilla"), def.minecraftVersion, def.loader, def.loaderVersion, def.targetId, true };
+    return { kVanillaProfileId, Tr(L"Vanilla"), def.minecraftVersion, def.loader, def.loaderVersion, def.targetId, true, true, "" };
 }
 
 Profile ProfileWithTarget(const std::wstring& id, const std::wstring& name, const LaunchTarget& target, bool builtin) {
-    return { id, name.empty() ? id : StripNewlines(name), target.minecraftVersion, target.loader, target.loaderVersion, target.targetId, builtin };
+    return { id, name.empty() ? id : StripNewlines(name), target.minecraftVersion, target.loader, target.loaderVersion, target.targetId, builtin, true, "" };
 }
 
 std::wstring ReadActiveProfileShim(const std::wstring& runtimeRoot) {
@@ -261,9 +264,11 @@ static bool SaveProfilesJson(const std::wstring& runtimeRoot, const std::vector<
         catch (...) { WriteLog(L"Profile registry damaged. Keeping the existing file"); return false; }
     }
 
-
     auto jsonString = [](const std::wstring& value) {
         return JsonValue::CreateStringValue(winrt::hstring(value.c_str()));
+    };
+    auto jsonStringA = [](const std::string& value) {
+        return JsonValue::CreateStringValue(winrt::hstring(a2w(value.c_str())));
     };
 
     JsonObject root;
@@ -282,6 +287,9 @@ static bool SaveProfilesJson(const std::wstring& runtimeRoot, const std::vector<
         obj.SetNamedValue(L"targetId", jsonString(p.targetId));
         obj.SetNamedValue(L"builtin", JsonValue::CreateBooleanValue(p.builtin));
         obj.SetNamedValue(L"controllerModEnabled", JsonValue::CreateBooleanValue(p.controllerModEnabled));
+        if (!p.offlineAccountId.empty()) {
+            obj.SetNamedValue(L"offlineAccountId", jsonStringA(p.offlineAccountId));
+        }
         arr.Append(obj);
     }
     root.SetNamedValue(L"profiles", arr);
@@ -319,6 +327,7 @@ std::vector<Profile> LoadProfiles(const std::wstring& runtimeRoot) {
                     p.targetId = JsonStringOrEmpty(obj, L"targetId");
                     p.builtin = JsonBoolOrFalse(obj, L"builtin");
                     p.controllerModEnabled = JsonBoolOrDefault(obj, L"controllerModEnabled", true);
+                    p.offlineAccountId = JsonStringOrEmptyA(obj, L"offlineAccountId");
                     if (p.id.empty()) continue;
                     if (p.name.empty()) p.name = p.id;
                     if (p.minecraftVersion.empty()) p.minecraftVersion = def.minecraftVersion;
@@ -452,6 +461,9 @@ static bool WriteProfileBackupMeta(const std::wstring& backupDir, const Profile&
     auto jsonString = [](const std::wstring& value) {
         return JsonValue::CreateStringValue(winrt::hstring(value.c_str()));
     };
+    auto jsonStringA = [](const std::string& value) {
+        return JsonValue::CreateStringValue(winrt::hstring(a2w(value.c_str())));
+    };
 
     JsonObject obj;
     obj.SetNamedValue(L"schemaVersion", JsonValue::CreateNumberValue(1));
@@ -463,6 +475,9 @@ static bool WriteProfileBackupMeta(const std::wstring& backupDir, const Profile&
     obj.SetNamedValue(L"loaderVersion", jsonString(profile.loaderVersion));
     obj.SetNamedValue(L"targetId", jsonString(profile.targetId));
     obj.SetNamedValue(L"controllerModEnabled", JsonValue::CreateBooleanValue(profile.controllerModEnabled));
+    if (!profile.offlineAccountId.empty()) {
+        obj.SetNamedValue(L"offlineAccountId", jsonStringA(profile.offlineAccountId));
+    }
     obj.SetNamedValue(L"created", jsonString(CrashTimestampForFileName()));
     return WriteTextFile(backupDir + L"\\profile_backup.json", std::wstring(obj.Stringify().c_str()));
 }
@@ -482,6 +497,7 @@ static bool ReadProfileBackupMeta(const std::wstring& backupDir, Profile& profil
         profile.loaderVersion = JsonStringOrEmpty(obj, L"loaderVersion");
         profile.targetId = JsonStringOrEmpty(obj, L"targetId");
         profile.controllerModEnabled = JsonBoolOrDefault(obj, L"controllerModEnabled", true);
+        profile.offlineAccountId = JsonStringOrEmptyA(obj, L"offlineAccountId");
         profile.builtin = false;
         if (profile.id.empty()) return false;
         if (profile.name.empty()) profile.name = profile.id;
@@ -813,3 +829,14 @@ std::wstring ProfileDisplayName(const std::wstring& runtimeRoot, const std::wstr
 std::wstring ProfileDisplayTarget(const std::wstring& runtimeRoot, const std::wstring& id) {
     return TargetProfileText(ResolveProfileTarget(runtimeRoot, GetProfileById(runtimeRoot, id)));
 }
+
+
+// Returns the offlineAccountId from the active profile (empty if none or no active profile)
+std::string GetActiveProfileOfflineAccountId(const std::wstring& runtimeRoot) {
+    std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
+    std::wstring activeId = GetActiveProfileId(runtimeRoot);
+    if (activeId.empty() || activeId == kVanillaProfileId) return "";
+    Profile profile = GetProfileById(runtimeRoot, activeId);
+    return profile.offlineAccountId;
+}
+

@@ -5,12 +5,13 @@
 #include "mods_browser.h"
 #include "mods_ui_globals.h"
 #include "auth_screen.h"
+#include "../auth/offline_account.h"
 #include "launcher_mouse.h"
 #include "i18n.h"
 #include "launcher_common.h"
 #include "minecraft_auth.h"
 #include "minecraft_launch.h"
-#include "profiles.h"
+#include "../profiles/profiles.h"
 #include "remote_file_server.h"
 #include "qr_code.h"
 #include "telemetry.h"
@@ -903,21 +904,41 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     }
 }
 
-bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out) {
+bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const std::wstring& runtimeRoot) {
     AuthScreenRenderer rendererInstance;
     AuthScreenRenderer* renderer = nullptr;
     if (rendererInstance.Initialize(window)) {
         renderer = &rendererInstance;
     }
 
+    // First, check for existing offline account or MSA session
     AuthUiState state;
     state.title = Tr(L"Signing in");
     state.showDeviceCode = false;
     state.progress = 0.12f;
     state.verificationUri = L"microsoft.com/link";
-    state.status = Tr(L"Checking saved Microsoft session");
+    state.status = Tr(L"Checking saved sessions");
     RenderAuth(renderer, state);
 
+    // Check for saved offline account
+    std::string offlineAccountId = GetActiveProfileOfflineAccountId(runtimeRoot);
+    if (!offlineAccountId.empty()) {
+        OfflineAccount acc;
+        if (LoadOfflineAccount(offlineAccountId, acc)) {
+            out.username = acc.username;
+            out.uuid = acc.uuid;
+            out.accessToken = "0";
+            out.userType = "legacy";
+            state.status = TrFormat(L"Signed in as {0} (Offline)", { a2w(acc.username.c_str()) });
+            state.detail = L"";
+            state.progress = 1.0f;
+            RenderAuth(renderer, state);
+            SleepWithAuthUi(renderer, state, 500);
+            return true;
+        }
+    }
+
+    // Check for saved Microsoft session
     const std::string savedRefreshToken = LoadRefreshToken();
     if (!savedRefreshToken.empty()) {
         MicrosoftTokenResponse refreshed;
@@ -944,15 +965,177 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out) {
         WriteLogF(L"Saved auth failed: %s", a2w(error.c_str()).c_str());
         if (invalidGrant) {
             ClearRefreshToken();
-        } else {
-            state.status = Tr(L"Saved sign-in could not be verified");
-            state.detail = a2w(error.c_str());
-            state.isError = true;
-            RenderAuth(renderer, state);
-            return false;
         }
     }
 
+    // Show account selection: Offline or Microsoft
+    state.showOfflineAccountSelect = true;
+    state.title = Tr(L"Choose account type");
+    state.offlineAccounts = LoadAllOfflineAccounts();
+    state.offlineAccountSelected = -1;
+    state.progress = -1.0f;
+    state.status = Tr(L"Select an account or create a new one");
+    state.detail = Tr(L"Offline profiles are for single-player / local LAN only");
+    RenderAuth(renderer, state);
+
+    bool upWasDown = false;
+    bool downWasDown = false;
+    bool selectWasDown = false;
+    bool backWasDown = false;
+
+    while (true) {
+        bool upDown = renderer->IsUpPressed();
+        bool downDown = renderer->IsDownPressed();
+        bool selectDown = renderer->IsSelectPressed();
+        bool backDown = renderer->IsBackPressed();
+
+        // Navigation
+        if (upDown && !upWasDown && state.offlineAccountSelected > 0) {
+            state.offlineAccountSelected--;
+            RenderAuth(renderer, state);
+        }
+        if (downDown && !downWasDown && state.offlineAccountSelected < static_cast<int>(state.offlineAccounts.size()) - 1) {
+            state.offlineAccountSelected++;
+            RenderAuth(renderer, state);
+        }
+
+        // Select offline account
+        if (selectDown && !selectWasDown && state.offlineAccountSelected >= 0) {
+            const auto& acc = state.offlineAccounts[state.offlineAccountSelected];
+            out.username = acc.username;
+            out.uuid = acc.uuid;
+            out.accessToken = "0";
+            out.userType = "legacy";
+            state.status = TrFormat(L"Signed in as {0} (Offline)", { a2w(acc.username.c_str()) });
+            state.detail = L"";
+            RenderAuth(renderer, state);
+            SleepWithAuthUi(renderer, state, 500);
+            return true;
+        }
+
+        // Create new offline account
+        int createHit = -1;
+        for (auto& [id, rect] : renderer->GetHitRegions()) {
+            if (id == launchhit::kOfflineAccountCreate) createHit = id;
+        }
+        if (selectDown && !selectWasDown && createHit != -1) {
+            state.showOfflineAccountSelect = false;
+            state.showCreateOfflineAccount = true;
+            state.createOfflineUsername = "";
+            state.createOfflineEditing = true;
+            state.createOfflineError = "";
+            state.title = Tr(L"Create Offline Profile");
+            state.status = Tr(L"Enter a username for your offline profile");
+            RenderAuth(renderer, state);
+
+            // Username input loop
+            while (state.showCreateOfflineAccount) {
+                upDown = renderer->IsUpPressed();
+                downDown = renderer->IsDownPressed();
+                selectDown = renderer->IsSelectPressed();
+                backDown = renderer->IsBackPressed();
+
+                // Handle text input for username
+                if (state.createOfflineEditing) {
+                    auto keys = renderer->TakeTextInput();
+                    for (const auto& key : keys) {
+                        if (key == L"" && !state.createOfflineUsername.empty()) {
+                            state.createOfflineUsername.pop_back();
+                        } else if (key != L"" && key != L"
+" && key != L"
+" && state.createOfflineUsername.size() < 16) {
+                            // Only allow alphanumeric and underscore
+                            wchar_t c = key[0];
+                            if (std::iswalnum(c) || c == L'_') {
+                                state.createOfflineUsername += std::string(1, static_cast<char>(c));
+                            }
+                        } else if ((key == L"
+" || key == L"
+") && !state.createOfflineUsername.empty()) {
+                            // Validate and create
+                            if (ValidateOfflineUsername(state.createOfflineUsername)) {
+                                OfflineAccount newAcc = CreateOfflineAccount(state.createOfflineUsername);
+                                if (SaveOfflineAccount(newAcc)) {
+                                    out.username = newAcc.username;
+                                    out.uuid = newAcc.uuid;
+                                    out.accessToken = "0";
+                                    out.userType = "legacy";
+                                    state.showCreateOfflineAccount = false;
+                                    state.status = TrFormat(L"Created {0} (Offline)", { a2w(newAcc.username.c_str()) });
+                                    RenderAuth(renderer, state);
+                                    SleepWithAuthUi(renderer, state, 500);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (selectDown && !selectWasDown) {
+                    // Check if confirm create was pressed
+                    int confirmHit = -1;
+                    for (auto& [id, rect] : renderer->GetHitRegions()) {
+                        if (id == launchhit::kOfflineAccountConfirmCreate) confirmHit = id;
+                    }
+                    if (confirmHit != -1 && !state.createOfflineUsername.empty() && ValidateOfflineUsername(state.createOfflineUsername)) {
+                        OfflineAccount newAcc = CreateOfflineAccount(state.createOfflineUsername);
+                        if (SaveOfflineAccount(newAcc)) {
+                            out.username = newAcc.username;
+                            out.uuid = newAcc.uuid;
+                            out.accessToken = "0";
+                            out.userType = "legacy";
+                            state.showCreateOfflineAccount = false;
+                            state.status = TrFormat(L"Created {0} (Offline)", { a2w(newAcc.username.c_str()) });
+                            RenderAuth(renderer, state);
+                            SleepWithAuthUi(renderer, state, 500);
+                            return true;
+                        }
+                    }
+                }
+
+                if (backDown && !backWasDown) {
+                    if (state.createOfflineEditing) {
+                        state.createOfflineEditing = false;
+                    } else {
+                        state.showCreateOfflineAccount = false;
+                        state.showOfflineAccountSelect = true;
+                        state.title = Tr(L"Choose account type");
+                        state.offlineAccounts = LoadAllOfflineAccounts();
+                        state.status = Tr(L"Select an account or create a new one");
+                        RenderAuth(renderer, state);
+                    }
+                }
+
+                // Re-render
+                RenderAuth(renderer, state);
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+        }
+
+        // Use Microsoft account
+        int msaHit = -1;
+        for (auto& [id, rect] : renderer->GetHitRegions()) {
+            if (id == launchhit::kOfflineAccountUseMsa) msaHit = id;
+        }
+        if (selectDown && !selectWasDown && msaHit != -1) {
+            state.showOfflineAccountSelect = false;
+            // Fall through to Microsoft sign-in flow
+            break;
+        }
+
+        if (backDown && !backWasDown) {
+            return false; // User cancelled
+        }
+
+        upWasDown = upDown;
+        downWasDown = downDown;
+        selectWasDown = selectDown;
+        backWasDown = backDown;
+        RenderAuth(renderer, state);
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+
+    // Microsoft device code flow (existing code)
     DeviceCodeResponse device;
     std::string error;
     if (!RequestDeviceCode(device, error)) {

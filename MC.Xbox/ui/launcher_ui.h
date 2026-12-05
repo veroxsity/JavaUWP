@@ -50,4 +50,5 @@ MainMenuAction ShowMainMenu(
 
 bool ResolveLaunchAuthConfig(
     ABI::Windows::UI::Core::ICoreWindow* window,
-    LaunchAuthConfig& out);
+    LaunchAuthConfig& out,
+    const std::wstring& runtimeRoot);

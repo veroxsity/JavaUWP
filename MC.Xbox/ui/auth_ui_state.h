@@ -9,6 +9,7 @@
 #include "mod_types.h"
 #include "profiles.h"
 #include "qr_code.h"
+#include "offline_account.h"
 
 constexpr int kModsTargetRowsVisible = 10;
 
@@ -64,7 +65,6 @@ struct AuthUiState {
     bool modsProfileBuiltin = false;
     bool modsProfileControllerModEnabled = true;
     std::vector<std::wstring> modsProfileMods;
-    // parallel to modsProfileMods, true when that jar sits in disabled-mods
     std::vector<bool> modsProfileModOff;
     int modsProfileScroll = 0;
     int modsProfileFocus = 0;
@@ -91,7 +91,6 @@ struct AuthUiState {
     std::wstring crashFootnote;
 
     bool showChangelog = false;
-    // the same screen doubles as the new version notice, which adds a QR code and two buttons
     bool changelogOffer = false;
     std::wstring changelogHeadline;
     std::wstring changelogSub;
@@ -114,4 +113,14 @@ struct AuthUiState {
     std::wstring settingsNote;
     ModSource settingsModSource = ModSource::Modrinth;
     std::wstring settingsCurseForgeKeyHint;
+
+    // Offline account selection
+    bool showOfflineAccountSelect = false;
+    std::vector<OfflineAccount> offlineAccounts;
+    int offlineAccountSelected = 0;
+    bool showCreateOfflineAccount = false;
+    std::wstring createOfflineUsername;
+    std::wstring createOfflineError;
+    bool createOfflineEditing = false;
 };
+

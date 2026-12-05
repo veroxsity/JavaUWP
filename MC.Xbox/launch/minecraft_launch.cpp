@@ -1211,6 +1211,7 @@ bool RunEmbeddedMinecraft(const std::wstring& exeDir,
         "--assetIndex", w2a(assetIndex),
         "--uuid", authConfig.uuid,
         "--accessToken", authConfig.accessToken,
+        "--userType", authConfig.userType,
         "--versionType", "release"
     };
     for (const std::wstring& arg : extraGameArgs) {

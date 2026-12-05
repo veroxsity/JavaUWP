@@ -66,9 +66,11 @@ void BabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& 
     }
 
     if (ctx.minecraftVersion == L"b1.7.3") {
-        // Do not force AWT headless mode: Fabric Loader 0.18.3 routes Beta 1.7.3
-        // through AppletMain/AppletFrame, which immediately throws HeadlessException
-        // when java.awt.headless=true. Let the runtime select its available toolkit.
+        // minecraft_launch.cpp defaults all Xbox launches to headless AWT.
+        // Fabric Loader 0.18.3 starts Beta 1.7.3 through AppletMain/AppletFrame,
+        // so explicitly override that global default for this legacy target.
+        // The packaged java.desktop UWP patch still controls platform behavior.
+        vmOptions.push_back("-Djava.awt.headless=false");
         vmOptions.push_back("-Dorg.lwjgl.util.NoChecks=true");
         WriteLog(L"Babric Beta 1.7.3 JVM compatibility options enabled.");
     }

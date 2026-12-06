@@ -75,8 +75,23 @@ function Ensure-LibraryArtifact {
 function Ensure-LibraryByName {
     param([Parameter(Mandatory = $true)][string]$Name)
     $entry = $profile.libraries | Where-Object { $_.name -eq $Name } | Select-Object -First 1
-    if (-not $entry) { throw "Forge install profile library not found: $Name" }
-    return Ensure-LibraryArtifact -Artifact $entry.downloads.artifact
+    if ($entry) {
+        return Ensure-LibraryArtifact -Artifact $entry.downloads.artifact
+    }
+
+    # The checked-in 1.20.1 profile may lag behind the catalog's Forge patch
+    # release. Resolve the versioned universal artifact directly from Maven
+    # instead of aborting when the profile lists an older Forge coordinate.
+    $expectedUniversal = "net.minecraftforge:forge:${ForgeVersion}:universal"
+    if ($Name -eq $expectedUniversal) {
+        $relative = "net\minecraftforge\forge\$ForgeVersion\forge-$ForgeVersion-universal.jar"
+        $destination = Join-Path $libraryDir $relative
+        $uri = "https://maven.minecraftforge.net/net/minecraftforge/forge/$ForgeVersion/forge-$ForgeVersion-universal.jar"
+        Save-RemoteFile -Uri $uri -Path $destination
+        return $destination
+    }
+
+    throw "Forge install profile library not found: $Name"
 }
 
 function Invoke-ForgeTool {

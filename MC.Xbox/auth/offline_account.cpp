@@ -1,93 +1,101 @@
 #include "offline_account.h"
 #include "launcher_common.h"
-#include "runtime_config.h"
 
 #include <windows.h>
 #include <bcrypt.h>
-#pragma comment(lib, "bcrypt.lib")
 
 #include <algorithm>
 #include <cctype>
-#include <fstream>
-#include <sstream>
 #include <vector>
 
 #include <winrt/base.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Storage.h>
 
 using namespace winrt::Windows::Data::Json;
-using namespace winrt::Windows::Storage;
 
-static std::wstring OfflineAccountsJsonPath() {
-    return GetLocalStateDir() + L"\\offline_accounts.json";
+namespace {
+
+constexpr int kOfflineAccountsSchemaVersion = 1;
+
+std::wstring OfflineAccountsJsonPath() {
+    const std::wstring localState = GetLocalStateDir();
+    if (localState.empty()) return {};
+    return localState + L"\\offline_accounts.json";
 }
 
-static std::string ToHex(const unsigned char* data, size_t len) {
+std::string ToHex(const unsigned char* data, size_t len) {
     static const char* hex = "0123456789abcdef";
     std::string out;
     out.reserve(len * 2);
     for (size_t i = 0; i < len; ++i) {
         out.push_back(hex[data[i] >> 4]);
-        out.push_back(hex[data[i] & 0xF]);
+        out.push_back(hex[data[i] & 0x0F]);
     }
     return out;
 }
 
-static void ComputeMd5(const std::string& input, unsigned char out[16]) {
+bool ComputeMd5(const std::string& input, unsigned char out[16]) {
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     std::vector<unsigned char> hashObject;
     ULONG objectLength = 0;
     ULONG resultLength = 0;
-    NTSTATUS status = 0;
 
-    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_MD5_ALGORITHM, nullptr, 0);
-    if (status != 0) {
-        WriteLogF(L"BCryptOpenAlgorithmProvider failed: 0x%08X", status);
-        return;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_MD5_ALGORITHM, nullptr, 0) != 0) {
+        WriteLog(L"Offline account: MD5 provider could not be opened");
+        return false;
     }
-
-    status = BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&objectLength), sizeof(objectLength), &resultLength, 0);
-    if (status != 0) {
-        WriteLogF(L"BCryptGetProperty failed: 0x%08X", status);
+    if (BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&objectLength),
+            sizeof(objectLength), &resultLength, 0) != 0 || objectLength == 0) {
+        WriteLog(L"Offline account: MD5 object length could not be read");
         BCryptCloseAlgorithmProvider(alg, 0);
-        return;
+        return false;
     }
     hashObject.resize(objectLength);
-
-    status = BCryptCreateHash(alg, &hash, hashObject.data(), objectLength, nullptr, 0, 0);
-    if (status != 0) {
-        WriteLogF(L"BCryptCreateHash failed: 0x%08X", status);
+    if (BCryptCreateHash(alg, &hash, hashObject.data(), objectLength, nullptr, 0, 0) != 0) {
+        WriteLog(L"Offline account: MD5 hash could not be created");
         BCryptCloseAlgorithmProvider(alg, 0);
-        return;
+        return false;
     }
 
-    status = BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(input.c_str())), static_cast<ULONG>(input.size()), 0);
-    if (status != 0) {
-        WriteLogF(L"BCryptHashData failed: 0x%08X", status);
+    bool ok = false;
+    if (BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(input.c_str())),
+            static_cast<ULONG>(input.size()), 0) != 0) {
+        WriteLog(L"Offline account: MD5 hash data could not be written");
+    } else if (BCryptFinishHash(hash, out, 16, 0) != 0) {
+        WriteLog(L"Offline account: MD5 hash could not be finished");
     } else {
-        status = BCryptFinishHash(hash, out, 16, 0);
-        if (status != 0) {
-            WriteLogF(L"BCryptFinishHash failed: 0x%08X", status);
-        }
+        ok = true;
     }
 
-    if (hash) BCryptDestroyHash(hash);
-    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    BCryptDestroyHash(hash, 0);
+    BCryptCloseAlgorithmProvider(alg, 0);
+    return ok;
 }
 
+std::string JsonStringOrEmpty(const JsonObject& obj, const wchar_t* key) {
+    if (!key || !obj.HasKey(key)) return {};
+    try {
+        if (obj.GetNamedValue(key).ValueType() != JsonValueType::String) return {};
+        return w2a(std::wstring(obj.GetNamedString(key).c_str()));
+    } catch (...) {
+        return {};
+    }
+}
+
+} // namespace
+
 std::string GenerateOfflineUuid(const std::string& username) {
-    std::string name = "OfflinePlayer:" + username;
+    const std::string name = "OfflinePlayer:" + username;
     unsigned char hash[16] = {};
-    ComputeMd5(name, hash);
+    if (!ComputeMd5(name, hash)) return {};
 
-    hash[6] = (hash[6] & 0x0F) | 0x30;
-    hash[8] = (hash[8] & 0x3F) | 0x80;
+    // java.util.UUID.nameUUIDFromBytes sets the version 3 bits and the IETF variant bits
+    hash[6] = static_cast<unsigned char>((hash[6] & 0x0F) | 0x30);
+    hash[8] = static_cast<unsigned char>((hash[8] & 0x3F) | 0x80);
 
-    std::string hex = ToHex(hash, 16);
+    const std::string hex = ToHex(hash, 16);
     std::string uuid;
     uuid.reserve(36);
     uuid += hex.substr(0, 8) + "-";
@@ -103,8 +111,10 @@ bool ValidateOfflineUsername(const std::string& username, std::string& error) {
         error = "Username must be 3-16 characters";
         return false;
     }
-    for (char c : username) {
-        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') {
+    for (const char c : username) {
+        const bool alphaNumeric =
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (!alphaNumeric && c != '_') {
             error = "Username may only contain letters, numbers, and underscore";
             return false;
         }
@@ -112,54 +122,81 @@ bool ValidateOfflineUsername(const std::string& username, std::string& error) {
     return true;
 }
 
-static std::wstring OfflineAccountsDir() {
-    return GetLocalStateDir();
-}
-
 bool LoadOfflineAccounts(std::vector<OfflineAccount>& outAccounts, std::string& error) {
     outAccounts.clear();
-    std::wstring path = OfflineAccountsJsonPath();
+
+    const std::wstring path = OfflineAccountsJsonPath();
+    if (path.empty()) {
+        error = "The launcher could not find its local storage folder";
+        return false;
+    }
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        // no file yet, an empty list is the correct state
         return true;
     }
 
     std::wstring body;
     if (!ReadTextFile(path, body)) {
-        error = w2a(L"Failed to read " + path);
+        error = "Failed to read " + w2a(path);
         return false;
     }
 
     try {
         JsonObject root = JsonObject::Parse(winrt::hstring(body.c_str()));
-        if (!root.HasKey(L"accounts") || root.GetNamedValue(L"accounts").ValueType() != JsonValueType::Array) {
+        if (!root.HasKey(L"schemaVersion") ||
+            root.GetNamedValue(L"schemaVersion").ValueType() != JsonValueType::Number) {
+            error = "Invalid offline_accounts.json: missing schemaVersion";
+            return false;
+        }
+        if (root.GetNamedNumber(L"schemaVersion") != kOfflineAccountsSchemaVersion) {
+            error = "Unsupported offline_accounts.json schema version";
+            return false;
+        }
+        if (!root.HasKey(L"accounts") ||
+            root.GetNamedValue(L"accounts").ValueType() != JsonValueType::Array) {
             error = "Invalid offline_accounts.json: missing accounts array";
             return false;
         }
-        JsonArray arr = root.GetNamedArray(L"accounts");
+
+        const JsonArray arr = root.GetNamedArray(L"accounts");
         for (uint32_t i = 0; i < arr.Size(); ++i) {
-            auto val = arr.GetAt(i);
-            if (val.ValueType() != JsonValueType::Object) continue;
-            JsonObject obj = val.GetObject();
-            OfflineAccount acc;
-            if (obj.HasKey(L"username")) acc.username = w2a(obj.GetNamedString(L"username").c_str());
-            if (obj.HasKey(L"uuid")) acc.uuid = w2a(obj.GetNamedString(L"uuid").c_str());
-            if (obj.HasKey(L"accessToken")) acc.accessToken = w2a(obj.GetNamedString(L"accessToken").c_str());
-            if (obj.HasKey(L"userType")) acc.userType = w2a(obj.GetNamedString(L"userType").c_str());
-            if (!acc.username.empty() && !acc.uuid.empty()) {
-                outAccounts.push_back(acc);
+            const auto value = arr.GetAt(i);
+            if (value.ValueType() != JsonValueType::Object) continue;
+            const JsonObject obj = value.GetObject();
+
+            OfflineAccount account;
+            account.username = JsonStringOrEmpty(obj, L"username");
+            account.uuid = JsonStringOrEmpty(obj, L"uuid");
+            account.accessToken = JsonStringOrEmpty(obj, L"accessToken");
+            account.userType = JsonStringOrEmpty(obj, L"userType");
+            if (account.accessToken.empty()) account.accessToken = "0";
+            if (account.userType.empty()) account.userType = "legacy";
+
+            // a stored account without a valid name or uuid cannot be launched
+            std::string nameError;
+            if (account.username.empty() || account.uuid.empty() ||
+                !ValidateOfflineUsername(account.username, nameError)) {
+                WriteLogF(L"Offline account: skipping an invalid stored entry %s",
+                    a2w(account.username.c_str()).c_str());
+                continue;
             }
+            outAccounts.push_back(account);
         }
     } catch (const winrt::hresult_error& ex) {
-        error = w2a(std::wstring(L"JSON parse failed: ") + ex.message().c_str());
+        error = "Offline accounts file could not be read: " + w2a(std::wstring(ex.message().c_str()));
         return false;
     }
     return true;
 }
 
 bool SaveOfflineAccounts(const std::vector<OfflineAccount>& accounts, std::string& error) {
-    std::wstring path = OfflineAccountsJsonPath();
-    if (!EnsureDirectoryTree(OfflineAccountsDir())) {
-        error = w2a(L"Failed to create directory: " + OfflineAccountsDir());
+    const std::wstring path = OfflineAccountsJsonPath();
+    if (path.empty()) {
+        error = "The launcher could not find its local storage folder";
+        return false;
+    }
+    if (!EnsureDirectoryTree(GetParentDir(path))) {
+        error = "Failed to create the local storage folder";
         return false;
     }
 
@@ -168,56 +205,66 @@ bool SaveOfflineAccounts(const std::vector<OfflineAccount>& accounts, std::strin
     };
 
     JsonObject root;
-    root.SetNamedValue(L"schemaVersion", JsonValue::CreateNumberValue(1));
+    root.SetNamedValue(L"schemaVersion", JsonValue::CreateNumberValue(kOfflineAccountsSchemaVersion));
+
     JsonArray arr;
-    for (const auto& acc : accounts) {
+    for (const OfflineAccount& account : accounts) {
         JsonObject obj;
-        obj.SetNamedValue(L"username", jsonString(acc.username));
-        obj.SetNamedValue(L"uuid", jsonString(acc.uuid));
-        obj.SetNamedValue(L"accessToken", jsonString(acc.accessToken));
-        obj.SetNamedValue(L"userType", jsonString(acc.userType));
+        obj.SetNamedValue(L"username", jsonString(account.username));
+        obj.SetNamedValue(L"uuid", jsonString(account.uuid));
+        obj.SetNamedValue(L"accessToken", jsonString(account.accessToken));
+        obj.SetNamedValue(L"userType", jsonString(account.userType));
         arr.Append(obj);
     }
     root.SetNamedValue(L"accounts", arr);
 
-    std::wstring text = std::wstring(root.Stringify().c_str());
+    const std::wstring text = std::wstring(root.Stringify().c_str());
     if (!WriteTextFile(path, text)) {
-        error = w2a(L"Failed to write " + path);
+        error = "Failed to write " + w2a(path);
         return false;
     }
     return true;
 }
 
 bool AddOfflineAccount(const std::string& username, std::string& outUuid, std::string& error) {
+    if (!ValidateOfflineUsername(username, error)) return false;
+
     std::vector<OfflineAccount> accounts;
     if (!LoadOfflineAccounts(accounts, error)) return false;
 
-    for (const auto& acc : accounts) {
-        if (acc.username == username) {
-            error = "Username already exists";
+    for (const OfflineAccount& account : accounts) {
+        if (account.username == username) {
+            error = "That offline profile already exists";
             return false;
         }
     }
 
-    outUuid = GenerateOfflineUuid(username);
-    OfflineAccount newAcc;
-    newAcc.username = username;
-    newAcc.uuid = outUuid;
-    newAcc.accessToken = "0";
-    newAcc.userType = "legacy";
-    accounts.push_back(newAcc);
+    const std::string uuid = GenerateOfflineUuid(username);
+    if (uuid.empty()) {
+        error = "The offline profile id could not be generated";
+        return false;
+    }
 
-    return SaveOfflineAccounts(accounts, error);
+    OfflineAccount account;
+    account.username = username;
+    account.uuid = uuid;
+    account.accessToken = "0";
+    account.userType = "legacy";
+    accounts.push_back(account);
+
+    if (!SaveOfflineAccounts(accounts, error)) return false;
+    outUuid = uuid;
+    return true;
 }
 
 bool RemoveOfflineAccount(const std::string& username, std::string& error) {
     std::vector<OfflineAccount> accounts;
     if (!LoadOfflineAccounts(accounts, error)) return false;
 
-    auto it = std::find_if(accounts.begin(), accounts.end(),
-        [&](const OfflineAccount& a) { return a.username == username; });
+    const auto it = std::find_if(accounts.begin(), accounts.end(),
+        [&](const OfflineAccount& account) { return account.username == username; });
     if (it == accounts.end()) {
-        error = "Account not found";
+        error = "That offline profile does not exist";
         return false;
     }
     accounts.erase(it);
@@ -225,38 +272,38 @@ bool RemoveOfflineAccount(const std::string& username, std::string& error) {
 }
 
 OfflineAccount FindOfflineAccountByUsername(const std::vector<OfflineAccount>& accounts, const std::string& username) {
-    for (const auto& acc : accounts) {
-        if (acc.username == username) return acc;
+    for (const OfflineAccount& account : accounts) {
+        if (account.username == username) return account;
     }
     return {};
 }
 
 OfflineAccount FindOfflineAccountByUuid(const std::vector<OfflineAccount>& accounts, const std::string& uuid) {
-    for (const auto& acc : accounts) {
-        if (acc.uuid == uuid) return acc;
+    for (const OfflineAccount& account : accounts) {
+        if (account.uuid == uuid) return account;
     }
     return {};
 }
 
-// Load a specific offline account by UUID
 bool LoadOfflineAccount(const std::string& uuid, OfflineAccount& outAccount) {
+    if (uuid.empty()) return false;
+
     std::vector<OfflineAccount> accounts;
     std::string error;
     if (!LoadOfflineAccounts(accounts, error)) return false;
-    
-    for (const auto& acc : accounts) {
-        if (acc.uuid == uuid) {
-            outAccount = acc;
-            return true;
-        }
-    }
-    return false;
+
+    const OfflineAccount found = FindOfflineAccountByUuid(accounts, uuid);
+    if (found.uuid.empty()) return false;
+    outAccount = found;
+    return true;
 }
 
-// Load all offline accounts for UI display
 std::vector<OfflineAccount> LoadAllOfflineAccounts() {
     std::vector<OfflineAccount> accounts;
     std::string error;
-    LoadOfflineAccounts(accounts, error);
+    if (!LoadOfflineAccounts(accounts, error)) {
+        WriteLogF(L"Offline accounts could not be loaded: %s", a2w(error.c_str()).c_str());
+        accounts.clear();
+    }
     return accounts;
 }

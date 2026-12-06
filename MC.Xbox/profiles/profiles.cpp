@@ -831,12 +831,30 @@ std::wstring ProfileDisplayTarget(const std::wstring& runtimeRoot, const std::ws
 }
 
 
-// Returns the offlineAccountId from the active profile (empty if none or no active profile)
+// the uuid of the local account the active profile launches with, empty when it uses Microsoft
 std::string GetActiveProfileOfflineAccountId(const std::wstring& runtimeRoot) {
     std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
-    std::wstring activeId = GetActiveProfileId(runtimeRoot);
-    if (activeId.empty() || activeId == kVanillaProfileId) return "";
-    Profile profile = GetProfileById(runtimeRoot, activeId);
-    return profile.offlineAccountId;
+    const std::wstring activeId = GetActiveProfileId(runtimeRoot);
+    if (activeId.empty()) return {};
+    for (const Profile& profile : LoadProfiles(runtimeRoot)) {
+        if (profile.id == activeId) return profile.offlineAccountId;
+    }
+    return {};
+}
+
+bool SetProfileOfflineAccountId(const std::wstring& runtimeRoot, const std::wstring& id, const std::string& offlineAccountId) {
+    std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
+    if (id.empty() || id == kVanillaProfileId) return false;
+
+    std::vector<Profile> profiles = LoadProfiles(runtimeRoot);
+    bool found = false;
+    for (Profile& profile : profiles) {
+        if (profile.id != id) continue;
+        profile.offlineAccountId = offlineAccountId;
+        found = true;
+        break;
+    }
+    if (!found) return false;
+    return SaveProfiles(runtimeRoot, profiles);
 }
 

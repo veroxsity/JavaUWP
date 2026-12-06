@@ -937,131 +937,141 @@ private:
 
     void DrawOfflineAccountSelect(const AuthUiState& state) {
         DrawBackdrop(0.86f);
-        DrawHeader(Tr(L"Select Offline Account"));
+        DrawHeader(Tr(L"Offline Profile (Single-player / Local LAN only)"));
 
-        const float colRight = L_ + (R_ - L_) * 0.6f;
+        const float colRight = L_ + (R_ - L_) * 0.62f;
 
-        // Info text
-        DrawText(Tr(L"Offline profiles are for single-player and local LAN play only."), leadFormat_.Get(),
-            D2D1::RectF(L_, T_ + 110.0f, colRight, T_ + 150.0f), muted_);
-        DrawText(Tr(L"They do not require a Microsoft account and cannot access online servers."), smallFormat_.Get(),
-            D2D1::RectF(L_, T_ + 152.0f, colRight, T_ + 190.0f), muted_);
+        DrawText(Tr(L"Offline profiles are for single-player and local LAN only."),
+            leadFormat_.Get(), D2D1::RectF(L_, T_ + 96.0f, colRight, T_ + 132.0f), muted_);
+        DrawText(Tr(L"They cannot join online servers and do not own Minecraft."),
+            smallFormat_.Get(), D2D1::RectF(L_, T_ + 134.0f, colRight, T_ + 166.0f), muted_);
 
-        // List of offline accounts
-        float y = T_ + 220.0f;
-        const float itemH = 72.0f;
-        const float itemGap = 8.0f;
+        // the account list, the selected row is highlighted
+        const float listTop = T_ + 196.0f;
+        const float listBottom = B_ - 148.0f;
+        const float rowH = 64.0f;
+        const float rowGap = 6.0f;
+        const float rowStep = rowH + rowGap;
+        const int visibleRows = (std::max)(1, static_cast<int>((listBottom - listTop) / rowStep));
 
         if (state.offlineAccounts.empty()) {
-            DrawText(Tr(L"No offline profiles created yet."), leadFormat_.Get(),
-                D2D1::RectF(L_, y, colRight, y + 60.0f), muted_);
-            y += 80.0f;
+            DrawText(Tr(L"No offline profiles yet."), rowFormat_.Get(),
+                D2D1::RectF(L_, listTop, colRight, listTop + 40.0f), muted_);
         } else {
-            for (size_t i = 0; i < state.offlineAccounts.size(); ++i) {
-                const auto& acc = state.offlineAccounts[i];
-                const bool sel = static_cast<int>(i) == state.offlineAccountSelected;
-                const D2D1_RECT_F row = D2D1::RectF(L_, y, colRight, y + itemH);
-                FillRound(row, sel ? text_ : raised_, 12.0f);
-                if (sel) FocusRing(row, 12.0f);
+            const int first = (std::max)(0, state.offlineAccountScroll);
+            const int last = (std::min)(static_cast<int>(state.offlineAccounts.size()), first + visibleRows);
+            for (int i = first; i < last; ++i) {
+                const OfflineAccount& account = state.offlineAccounts[static_cast<size_t>(i)];
+                const D2D1_RECT_F row = D2D1::RectF(
+                    L_, listTop + static_cast<float>(i - first) * rowStep,
+                    colRight, listTop + static_cast<float>(i - first) * rowStep + rowH);
+                const bool selected = i == state.offlineAccountSelected;
+                FillRound(row, selected ? text_ : raised_, 12.0f);
+                if (selected) FocusRing(row, 12.0f);
 
-                // Account icon
-                DrawIcon(L"\uE716", D2D1::RectF(row.left + 18.0f, row.top, row.left + 52.0f, row.bottom),
-                    sel ? onLight_ : text_);
+                DrawIcon(L"\uE716", D2D1::RectF(row.left + 18.0f, row.top, row.left + 50.0f, row.bottom),
+                    selected ? onLight_ : text_);
 
-                // Username
-                std::wstring label = a2w(acc.username.c_str());
-                DrawText(label.c_str(), sel ? rowStrongFormat_.Get() : rowFormat_.Get(),
-                    D2D1::RectF(row.left + 68.0f, row.top, row.right - 16.0f, row.bottom),
-                    sel ? onLight_ : text_);
+                const std::wstring username = a2w(account.username.c_str());
+                DrawText(username.c_str(), selected ? rowStrongFormat_.Get() : rowFormat_.Get(),
+                    D2D1::RectF(row.left + 66.0f, row.top, row.right - 190.0f, row.bottom),
+                    selected ? onLight_ : text_);
 
-                RegisterHit(launchhit::kOfflineAccountSelect + static_cast<int>(i), row);
-                y += itemH + itemGap;
+                const std::wstring uuid = a2w(account.uuid.c_str());
+                DrawText(uuid.c_str(), monoFormat_.Get(),
+                    D2D1::RectF(row.right - 186.0f, row.top, row.right - 16.0f, row.bottom),
+                    selected ? onLight_ : muted_);
+
+                RegisterHit(launchhit::kOfflineAccountSelect + i, row);
+            }
+
+            if (static_cast<int>(state.offlineAccounts.size()) > visibleRows) {
+                DrawScrollThumb(colRight - 6.0f, listTop, listBottom,
+                    static_cast<float>(visibleRows) / static_cast<float>(state.offlineAccounts.size()),
+                    static_cast<float>(first) / static_cast<float>(state.offlineAccounts.size() - visibleRows));
             }
         }
 
-        // Buttons: Create new, Use Microsoft account
-        const float btnW = 280.0f;
-        const float btnH = 64.0f;
-        const float btnY = B_ - 100.0f;
+        // create a profile, or carry on to the Microsoft sign in
+        const float btnW = (colRight - L_ - 24.0f) * 0.5f;
+        const float btnH = 60.0f;
+        const float btnY = B_ - 126.0f;
 
-        // Create new offline profile button
         const D2D1_RECT_F createBtn = D2D1::RectF(L_, btnY, L_ + btnW, btnY + btnH);
-        DrawButton(createBtn, L"\uE710", Tr(L"Create offline profile"), false, ButtonKind::Primary);
+        DrawButton(createBtn, L"\uE710", Tr(L"Create Offline Profile"),
+            state.offlineAccountFocus == 1, state.offlineAccountFocus == 1 ? ButtonKind::Primary : ButtonKind::Muted);
         RegisterHit(launchhit::kOfflineAccountCreate, createBtn);
 
-        // Use Microsoft account button
-        const D2D1_RECT_F msaBtn = D2D1::RectF(L_ + btnW + 24.0f, btnY, L_ + btnW * 2 + 24.0f, btnY + btnH);
-        DrawButton(msaBtn, L"\uE774", Tr(L"Use Microsoft account"), false, ButtonKind::Neutral);
+        const D2D1_RECT_F msaBtn = D2D1::RectF(L_ + btnW + 24.0f, btnY, colRight, btnY + btnH);
+        DrawButton(msaBtn, L"\uE774", Tr(L"Use Microsoft Account"),
+            state.offlineAccountFocus == 2, state.offlineAccountFocus == 2 ? ButtonKind::Primary : ButtonKind::Muted);
         RegisterHit(launchhit::kOfflineAccountUseMsa, msaBtn);
 
-        DrawFooter(Tr(L"Select a profile, create new, or use Microsoft account. Press B or select Back to return."));
+        DrawFooter(Tr(L"Choose a profile, create one, or continue with Microsoft. Press B to go back."));
     }
 
     void DrawCreateOfflineAccount(const AuthUiState& state) {
         DrawBackdrop(0.86f);
         DrawHeader(Tr(L"Create Offline Profile"));
 
-        const float colRight = L_ + (R_ - L_) * 0.6f;
+        const float colRight = L_ + (R_ - L_) * 0.62f;
 
-        DrawText(Tr(L"Offline profiles are for single-player and local LAN play only."), leadFormat_.Get(),
-            D2D1::RectF(L_, T_ + 110.0f, colRight, T_ + 150.0f), muted_);
+        DrawText(Tr(L"Offline Profile (Single-player / Local LAN only)"),
+            leadFormat_.Get(), D2D1::RectF(L_, T_ + 96.0f, colRight, T_ + 132.0f), muted_);
 
-        // Username input field
-        const float fieldTop = T_ + 200.0f;
-        const float fieldH = 72.0f;
+        // the name field
+        const float fieldTop = T_ + 186.0f;
+        const float fieldH = 68.0f;
         const D2D1_RECT_F field = D2D1::RectF(L_, fieldTop, colRight, fieldTop + fieldH);
         FillRound(field, state.createOfflineEditing ? text_ : raised_, 12.0f);
         if (state.createOfflineEditing) FocusRing(field, 12.0f);
 
-        std::wstring displayText = state.createOfflineUsername.empty()
-            ? Tr(L"Enter username (3-16 chars, letters/numbers/underscore)")
-            : a2w(state.createOfflineUsername.c_str());
-        IDWriteTextFormat* fieldFormat = state.createOfflineUsername.empty() ? rowFormat_.Get() : rowStrongFormat_.Get();
-        ID2D1Brush* fieldBrush = state.createOfflineUsername.empty() ? muted_ : (state.createOfflineEditing ? onLight_ : text_);
-        DrawText(displayText.c_str(), fieldFormat, D2D1::RectF(field.left + 20.0f, field.top, field.right - 20.0f, field.bottom), fieldBrush);
+        std::wstring shown = a2w(state.createOfflineUsername.c_str());
+        if (state.createOfflineEditing) shown += L"_";
+        if (shown.empty()) shown = Tr(L"Type a name");
+        DrawText(shown.c_str(), state.createOfflineUsername.empty() ? rowFormat_.Get() : rowStrongFormat_.Get(),
+            D2D1::RectF(field.left + 20.0f, field.top, field.right - 20.0f, field.bottom),
+            state.createOfflineUsername.empty() ? muted_ : (state.createOfflineEditing ? onLight_ : text_));
 
-        // Validation error
+        // what the name is not allowed to be
+        const std::wstring rules = Tr(L"3-16 characters, letters, numbers and underscore only.");
+        DrawText(rules.c_str(), smallFormat_.Get(),
+            D2D1::RectF(L_, fieldTop + fieldH + 10.0f, colRight, fieldTop + fieldH + 40.0f), muted_);
+
         if (!state.createOfflineError.empty()) {
-            DrawText(a2w(state.createOfflineError.c_str()).c_str(), smallMid_.Get(),
-                D2D1::RectF(L_, fieldTop + fieldH + 12.0f, colRight, fieldTop + fieldH + 50.0f), danger_);
+            const std::wstring problem = a2w(state.createOfflineError.c_str());
+            DrawText(problem.c_str(), smallMid_.Get(),
+                D2D1::RectF(L_, fieldTop + fieldH + 42.0f, colRight, fieldTop + fieldH + 74.0f), danger_);
         }
 
-        // Preview UUID
+        // the id the profile will launch with
         if (!state.createOfflineUsername.empty()) {
-            std::string uuid = GenerateOfflineUuid(state.createOfflineUsername);
-            std::wstring uuidLabel = TrFormat(L"UUID: {0}", { a2w(uuid.c_str()) });
-            DrawText(uuidLabel.c_str(), monoFormat_.Get(),
-                D2D1::RectF(L_, fieldTop + fieldH + 60.0f, colRight, fieldTop + fieldH + 100.0f), muted_);
+            const std::wstring uuid = a2w(GenerateOfflineUuid(state.createOfflineUsername).c_str());
+            DrawText(Tr(L"UUID"), smallFormat_.Get(),
+                D2D1::RectF(L_, fieldTop + fieldH + 80.0f, L_ + 80.0f, fieldTop + fieldH + 108.0f), muted_);
+            DrawText(uuid.c_str(), monoFormat_.Get(),
+                D2D1::RectF(L_ + 86.0f, fieldTop + fieldH + 80.0f, colRight, fieldTop + fieldH + 108.0f), muted_);
         }
 
-        // Buttons
-        const float btnW = 280.0f;
-        const float btnH = 64.0f;
-        const float btnY = B_ - 100.0f;
+        const float btnW = (colRight - L_ - 24.0f) * 0.5f;
+        const float btnH = 60.0f;
+        const float btnY = B_ - 126.0f;
 
-        const D2D1_RECT_F confirmBtn = D2D1::RectF(L_, btnY, L_ + btnW, btnY + btnH);
-        bool canCreate = ValidateOfflineUsernameForUI(state.createOfflineUsername);
-        DrawButton(confirmBtn, L"\uE73E", Tr(L"Create"),
-            canCreate && !state.createOfflineUsername.empty(), canCreate ? ButtonKind::Primary : ButtonKind::Muted);
-        RegisterHit(launchhit::kOfflineAccountConfirmCreate, confirmBtn);
+        std::string nameError;
+        const bool canCreate = ValidateOfflineUsername(state.createOfflineUsername, nameError);
 
-        const D2D1_RECT_F backBtn = D2D1::RectF(L_ + btnW + 24.0f, btnY, L_ + btnW * 2 + 24.0f, btnY + btnH);
-        DrawButton(backBtn, L"\uE72B", Tr(L"Back"), true, ButtonKind::Neutral);
-        RegisterHit(launchhit::kBack, backBtn);
+        const D2D1_RECT_F createBtn = D2D1::RectF(L_, btnY, L_ + btnW, btnY + btnH);
+        DrawButton(createBtn, L"\uE73E", Tr(L"Create"), canCreate,
+            canCreate ? ButtonKind::Primary : ButtonKind::Muted);
+        RegisterHit(launchhit::kOfflineAccountConfirmCreate, createBtn);
 
-        DrawFooter(Tr(L"Username: 3-16 characters, letters, numbers, underscore only. Press B or select Back to cancel."));
+        const D2D1_RECT_F cancelBtn = D2D1::RectF(L_ + btnW + 24.0f, btnY, colRight, btnY + btnH);
+        DrawButton(cancelBtn, L"\uE72B", Tr(L"Cancel"), !canCreate,
+            !canCreate ? ButtonKind::Primary : ButtonKind::Muted);
+        RegisterHit(launchhit::kBack, cancelBtn);
+
+        DrawFooter(Tr(L"Press Enter to create the profile, or B to go back."));
     }
-
-    // Helper for UI validation
-    bool ValidateOfflineUsernameForUI(const std::string& username) {
-        if (username.size() < 3 || username.size() > 16) return false;
-        for (char c : username) {
-            if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return false;
-        }
-        return true;
-    }
-
-
 
     void DrawScrollThumb(float x, float top, float bottom, float visibleShare, float position) {
         const float trackH = bottom - top;

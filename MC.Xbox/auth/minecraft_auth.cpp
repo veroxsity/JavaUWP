@@ -389,6 +389,8 @@ bool FetchMinecraftProfile(const std::string& minecraftAccessToken, LaunchAuthCo
     out.uuid = NormalizeMinecraftUuid(JsonText(json, L"id"));
     out.username = JsonText(json, L"name");
     out.accessToken = minecraftAccessToken;
+    // a real Minecraft profile always launches as the Microsoft account type
+    out.userType = "msa";
     if (out.uuid.empty() || out.username.empty()) {
         error = TrU("Minecraft profile response was missing id or name.");
         return false;

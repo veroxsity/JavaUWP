@@ -26,7 +26,8 @@ struct Profile {
     std::wstring targetId;
     bool builtin = false;
     bool controllerModEnabled = true;
-    std::string offlineAccountId; // empty = Microsoft account, non-empty = offline account username
+    // uuid of the local account this profile launches with, empty means the Microsoft account
+    std::string offlineAccountId;
 };
 
 std::wstring ProfilesRoot(const std::wstring& runtimeRoot);
@@ -47,6 +48,9 @@ LaunchTarget ResolveProfileTarget(const std::wstring& runtimeRoot, const Profile
 std::vector<Profile> LoadProfiles(const std::wstring& runtimeRoot);
 std::wstring GetActiveProfileId(const std::wstring& runtimeRoot);
 std::string GetActiveProfileOfflineAccountId(const std::wstring& runtimeRoot);
+
+// attaches or clears the local account on a profile, keeping profiles.json in step
+bool SetProfileOfflineAccountId(const std::wstring& runtimeRoot, const std::wstring& id, const std::string& offlineAccountId);
 bool SetActiveProfileId(const std::wstring& runtimeRoot, const std::wstring& id);
 Profile GetProfileById(const std::wstring& runtimeRoot, const std::wstring& id);
 

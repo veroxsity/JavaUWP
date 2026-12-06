@@ -165,6 +165,83 @@ AuthUiState BanditPackDetail() {
     return state;
 }
 
+struct SampleMod {
+    const wchar_t* jar;
+    const wchar_t* project;
+    const wchar_t* name;
+    const wchar_t* description;
+    const wchar_t* version;
+    bool update;
+};
+
+const SampleMod kSampleMods[] = {
+    { L"sodium-fabric-0.8.13+mc1.21.11.jar", L"AANobbMI", L"Sodium", L"A high-performance rendering engine replacement for Minecraft, which greatly improves frame rates and reduces micro-stutter.", L"0.8.13+mc1.21.11", true },
+    { L"ImmediatelyFast-Fabric-1.14.3+1.21.11.jar", L"5ZwdcRci", L"ImmediatelyFast", L"Speed up immediate mode rendering in Minecraft", L"1.14.3+1.21.11", false },
+    { L"modmenu-17.0.1.jar", L"mOgUt4GM", L"Mod Menu", L"Adds a mod menu to view the list of mods you have installed.", L"17.0.1", false },
+    { L"fabric-api-0.141.6+1.21.11.jar", L"P7dR8mSH", L"Fabric API", L"Lightweight and modular API providing common hooks and intercompatibility measures utilized by mods using the Fabric toolchain.", L"0.141.6+1.21.11", true },
+    { L"lithium-fabric-0.21.4+mc1.21.11.jar", L"gvQqBUqZ", L"Lithium", L"No-compromises game logic optimization mod, useful for both single-player games and multi-player servers.", L"0.21.4+mc1.21.11", false },
+    { L"entityculling-fabric-1.12.2-mc1.21.11.jar", L"NNAgCjsB", L"Entity Culling", L"Using async path-tracing to hide Block-/Entities that are not visible", L"1.12.2", false },
+    { L"moreculling-fabric-1.21.11-1.6.2.jar", L"51shyZVL", L"More Culling", L"A mod that changes how multiple types of culling are handled in order to improve performance", L"1.6.2", false },
+    { L"ferritecore-8.2.0-fabric.jar", L"uXXizFIs", L"FerriteCore", L"Memory usage optimizations", L"8.2.0", false },
+    { L"c2me-fabric-mc1.21.11-0.3.6.0.0.jar", L"VSNURh3q", L"Concurrent Chunk Management Engine (Fabric)", L"A Fabric mod designed to improve the chunk performance of Minecraft.", L"0.3.6.0.0+1.21.11", false },
+    { L"ScalableLux-0.1.6+fabric.c25518a-all.jar", L"Ps1zyz6x", L"ScalableLux", L"A Fabric mod based on Starlight that improves the performance of light updates in Minecraft.", L"0.1.6+fabric.c25518a", false },
+    { L"cloth-config-21.11.153-fabric.jar", L"9s6osm5g", L"Cloth Config API", L"Configuration Library for Minecraft Mods", L"21.11.153", false },
+    { L"BadOptimizations-3.0.1-1.21.10-11.jar", L"g96Z4WVZ", L"BadOptimizations", L"Optimization mod that focuses on things other than rendering", L"3.0.1", false },
+    { L"fast-ip-ping-v1.0.12-mc1.21.11-fabric.jar", L"9mtu0sUO", L"Fast IP Ping", L"Yeet the laggy reversed DNS lookup for literal IP server addresses", L"1.0.12", false },
+    { L"placeholder-api-2.8.2+1.21.10.jar", L"eXts2L7r", L"Text Placeholder API", L"Placeholder and Text manipulation library for your Minecraft mods.", L"2.8.2+1.21.10", false },
+};
+
+AuthUiState ProfilePage(const wchar_t* id, const wchar_t* name, size_t modCount) {
+    AuthUiState state = ModsPage(modstab::kProfiles);
+    state.status.clear();
+    state.isError = false;
+    state.modsProfileOpen = true;
+    state.modsProfileId = id;
+    state.modsProfileName = name;
+    state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
+    for (size_t i = 0; i < modCount; ++i) {
+        const SampleMod& sample = kSampleMods[i % (sizeof(kSampleMods) / sizeof(kSampleMods[0]))];
+        std::wstring jar = sample.jar;
+        if (i >= sizeof(kSampleMods) / sizeof(kSampleMods[0])) jar = std::to_wstring(i) + L"-" + jar;
+        state.modsProfileMods.push_back(jar);
+        state.modsProfileModOff.push_back(false);
+        ProfileModInfo info;
+        info.name = sample.name;
+        info.description = sample.description;
+        info.version = sample.version;
+        info.projectId = sample.project;
+        info.iconPath = GetExecutableDir() + L"\\mod-icons\\" + sample.project + L".img";
+        if (sample.update) {
+            info.updateVersionId = L"next";
+            info.updateVersionName = L"next";
+        }
+        state.modsProfileInfo[jar] = info;
+    }
+    RebuildProfileShown(state);
+    return state;
+}
+
+void TurnOff(AuthUiState& state, const wchar_t* jar) {
+    for (size_t i = 0; i < state.modsProfileMods.size(); ++i) {
+        if (state.modsProfileMods[i] == jar) state.modsProfileModOff[i] = true;
+    }
+}
+
+int ShownIndexOf(const AuthUiState& state, const wchar_t* jar) {
+    for (size_t i = 0; i < state.modsProfileShown.size(); ++i) {
+        if (state.modsProfileMods[static_cast<size_t>(state.modsProfileShown[i])] == jar) return static_cast<int>(i);
+    }
+    return 0;
+}
+
+int RailIndexOf(const AuthUiState& state, ProfileAction action) {
+    const std::vector<ProfileAction> actions = ProfileActions(state);
+    for (size_t i = 0; i < actions.size(); ++i) {
+        if (actions[i] == action) return static_cast<int>(i);
+    }
+    return 0;
+}
+
 AuthUiState Settings(bool reporting, ModSource source, const wchar_t* keyHint, const wchar_t* note, bool configured) {
     AuthUiState state = Screen();
     state.showSettings = true;
@@ -376,46 +453,68 @@ std::vector<Scene> Scenes() {
     scenes.push_back({ L"mods-detail-resource-pack", [] { return Detail(modstab::kResourcePacks); } });
     scenes.push_back({ L"mods-detail-shader", [] { return Detail(modstab::kShaders); } });
     scenes.push_back({ L"mods-profile-open", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.status.clear();
-        state.modsProfileOpen = true;
-        state.modsProfileId = L"survival";
-        state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
-        state.modsProfileMods = {
-            L"sodium-fabric-0.6.13+mc1.21.11.jar", L"iris-fabric-1.8.12+mc1.21.11.jar", L"modmenu-15.0.0.jar",
-            L"fabric-api-0.130.0+1.21.11.jar", L"lithium-fabric-0.15.1+mc1.21.11.jar", L"entityculling-fabric-1.8.2-mc1.21.11.jar",
-        };
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        state.activeProfileId = L"survival";
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-play", [] {
+        return ProfilePage(L"survival", L"Survival", 8);
+    } });
+    scenes.push_back({ L"mods-profile-checking", [] {
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        state.modsProfileChecking = true;
+        for (auto& entry : state.modsProfileInfo) entry.second.updateVersionId.clear();
+        state.modsProfileInfo.erase(L"lithium-fabric-0.21.4+mc1.21.11.jar");
+        state.modsProfileInfo.erase(L"ferritecore-8.2.0-fabric.jar");
+        RebuildProfileShown(state);
+        state.modsProfileRailSel = 1;
         return state;
     } });
     scenes.push_back({ L"mods-profile-mods-off", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.status = L"Turned off iris-fabric-1.8.12+mc1.21.11.jar";
-        state.isError = false;
-        state.modsProfileOpen = true;
-        state.modsProfileId = L"survival";
-        state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
-        state.modsProfileMods = {
-            L"entityculling-fabric-1.8.2-mc1.21.11.jar", L"fabric-api-0.130.0+1.21.11.jar", L"iris-fabric-1.8.12+mc1.21.11.jar",
-            L"lithium-fabric-0.15.1+mc1.21.11.jar", L"modmenu-15.0.0.jar", L"sodium-fabric-0.6.13+mc1.21.11.jar",
-        };
-        state.modsProfileModOff = { false, false, true, false, true, false };
-        state.modsProfileFocus = 2;
-        state.modsProfileSel = 2;
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        TurnOff(state, L"ImmediatelyFast-Fabric-1.14.3+1.21.11.jar");
+        TurnOff(state, L"modmenu-17.0.1.jar");
+        state.status = L"Turned off ImmediatelyFast";
+        state.modsProfileFocus = profilefocus::kGrid;
+        state.modsProfileSel = ShownIndexOf(state, L"ImmediatelyFast-Fabric-1.14.3+1.21.11.jar");
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-search", [] {
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        state.modsProfileQuery = L"cull";
+        state.modsProfileSearchEditing = true;
+        state.modsProfileFocus = profilefocus::kSearch;
+        RebuildProfileShown(state);
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-search-none", [] {
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        state.modsProfileQuery = L"create";
+        state.modsProfileFocus = profilefocus::kSearch;
+        RebuildProfileShown(state);
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-many", [] {
+        AuthUiState state = ProfilePage(L"big-pack", L"All The Mods Lite", 40);
+        state.modsProfileFocus = profilefocus::kGrid;
+        state.modsProfileSel = 9;
+        state.modsProfileScroll = 2;
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-updating", [] {
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
+        state.status = L"Updating Fabric API";
+        state.modsProfileRailSel = 1;
         return state;
     } });
     scenes.push_back({ L"mods-profile-duplicate", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.status = L"Made Survival copy. Press Y to rename it.";
-        state.isError = false;
-        state.modsProfileOpen = true;
-        state.modsProfileId = L"survival-copy";
-        state.modsProfileName = L"Survival copy";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
-        state.modsProfileMods = { L"fabric-api-0.130.0+1.21.11.jar", L"sodium-fabric-0.6.13+mc1.21.11.jar" };
-        state.modsProfileModOff = { false, false };
-        state.modsProfileFocus = 6;
+        AuthUiState state = ProfilePage(L"survival-copy", L"Survival copy", 2);
+        state.status = L"Made Survival copy. Pick Rename to change its name.";
+        state.modsProfileRailSel = RailIndexOf(state, ProfileAction::Duplicate);
+        return state;
+    } });
+    scenes.push_back({ L"mods-profile-empty", [] {
+        AuthUiState state = ProfilePage(L"fresh", L"New profile", 0);
         return state;
     } });
     scenes.push_back({ L"mods-target-open", [] {
@@ -486,40 +585,23 @@ std::vector<Scene> Scenes() {
         return state;
     } });
     scenes.push_back({ L"focus-profile-grid", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.status.clear();
-        state.modsProfileOpen = true;
-        state.modsProfileId = L"survival";
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
         state.activeProfileId = L"survival";
-        state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
-        state.modsProfileFocus = 2;
-        state.modsProfileSel = 3;
-        state.modsProfileMods = {
-            L"sodium-fabric-0.6.13+mc1.21.11.jar", L"iris-fabric-1.8.12+mc1.21.11.jar", L"modmenu-15.0.0.jar",
-            L"fabric-api-0.130.0+1.21.11.jar", L"lithium-fabric-0.15.1+mc1.21.11.jar",
-        };
+        state.modsProfileFocus = profilefocus::kGrid;
+        state.modsProfileSel = ShownIndexOf(state, L"sodium-fabric-0.8.13+mc1.21.11.jar");
         return state;
     } });
     scenes.push_back({ L"focus-profile-delete", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.modsProfileOpen = true;
-        state.modsProfileId = L"survival";
-        state.modsProfileName = L"Survival";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
-        state.modsProfileFocus = 1;
+        AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
         state.modsProfileControllerModEnabled = false;
-        state.status = L"Backup saved";
+        state.modsProfileRailSel = RailIndexOf(state, ProfileAction::Delete);
+        state.status = L"Backed up Survival";
         return state;
     } });
     scenes.push_back({ L"mods-profile-vanilla", [] {
-        AuthUiState state = ModsPage(modstab::kProfiles);
-        state.status.clear();
-        state.modsProfileOpen = true;
+        AuthUiState state = ProfilePage(L"vanilla", L"Vanilla", 0);
         state.modsProfileBuiltin = true;
-        state.modsProfileId = L"vanilla";
-        state.modsProfileName = L"Vanilla";
-        state.modsProfileTargetText = L"1.21.11 Fabric 0.20.1";
+        state.modsProfileTargetText = TargetProfileText(Target(L"1.21.11", L"vanilla", L"none"));
         return state;
     } });
     scenes.push_back({ L"mods-detail-warning", [] {

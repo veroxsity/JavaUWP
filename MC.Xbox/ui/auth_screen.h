@@ -342,6 +342,25 @@ private:
                 text, static_cast<UINT32>(wcslen(text)), format, w, maxH, layout.GetAddressOf()))) return 0.0f;
         DWRITE_TEXT_METRICS metrics{};
         layout->GetMetrics(&metrics);
+        if (metrics.height > maxH + 0.5f) {
+            UINT32 count = 0;
+            layout->GetLineMetrics(nullptr, 0, &count);
+            std::vector<DWRITE_LINE_METRICS> lines(count);
+            float fit = 0.0f;
+            if (count && SUCCEEDED(layout->GetLineMetrics(lines.data(), count, &count))) {
+                for (const DWRITE_LINE_METRICS& line : lines) {
+                    if (fit + line.height > maxH + 2.0f) break;
+                    fit += line.height;
+                }
+            }
+            ComPtr<IDWriteInlineObject> ellipsis;
+            if (fit > 0.0f && SUCCEEDED(dwriteFactory_->CreateEllipsisTrimmingSign(layout.Get(), ellipsis.GetAddressOf()))) {
+                const DWRITE_TRIMMING trimming = { DWRITE_TRIMMING_GRANULARITY_WORD, 0, 0 };
+                layout->SetMaxHeight(fit);
+                layout->SetTrimming(&trimming, ellipsis.Get());
+                layout->GetMetrics(&metrics);
+            }
+        }
         d2dContext_->PushAxisAlignedClip(D2D1::RectF(x, y, x + w, y + maxH), D2D1_ANTIALIAS_MODE_ALIASED);
         d2dContext_->DrawTextLayout(D2D1::Point2F(x, y), layout.Get(), brush);
         d2dContext_->PopAxisAlignedClip();
@@ -391,7 +410,7 @@ private:
     }
 
     void DrawRow(D2D1_RECT_F r, const wchar_t* glyph, const wchar_t* label, bool focused, bool active, bool hovered,
-        bool large = false, ID2D1Brush* idle = nullptr) {
+        bool large = false, ID2D1Brush* idle = nullptr, float trailing = 0.0f) {
         ID2D1Brush* ink = idle ? idle : text_;
         if (focused) {
             FillRound(r, text_, 12.0f);
@@ -405,7 +424,7 @@ private:
         }
         DrawIcon(glyph, D2D1::RectF(r.left + 18.0f, r.top, r.left + 52.0f, r.bottom), ink, large);
         IDWriteTextFormat* format = large ? rowLargeFormat_.Get() : ((focused || active) ? rowStrongFormat_.Get() : rowFormat_.Get());
-        DrawText(label, format, D2D1::RectF(r.left + 68.0f, r.top, r.right - 16.0f, r.bottom), ink);
+        DrawText(label, format, D2D1::RectF(r.left + 68.0f, r.top, r.right - 16.0f - trailing, r.bottom), ink);
     }
 
     enum class ButtonKind { Neutral, Primary, Danger, Muted };
@@ -439,10 +458,10 @@ private:
         FillCircle(on ? track.right - 17.0f : track.left + 17.0f, midY, 12.0f, on ? onLight_ : muted_);
     }
 
-    void DrawIconTile(const std::wstring& path, D2D1_RECT_F rect, float radius, const wchar_t* fallbackGlyph) {
+    void DrawIconTile(const std::wstring& path, D2D1_RECT_F rect, float radius, const wchar_t* fallbackGlyph, float opacity = 1.0f) {
         ComPtr<ID2D1Bitmap1> icon = GetCachedBitmap(path);
         if (icon) {
-            DrawBitmapCover(icon.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f);
+            DrawBitmapCover(icon.Get(), rect, opacity, 1.0f, 0.0f, 0.0f);
             StrokeRound(rect, line_, radius, 1.0f);
         } else {
             FillRound(rect, MakeBrush(pal_.shade, 0.45f), radius);
@@ -1090,143 +1109,237 @@ private:
         }
     }
 
+    void DrawContentCard(D2D1_RECT_F card, bool selected, const std::wstring& iconPath, const wchar_t* glyph,
+        const std::wstring& title, const std::wstring& description, const std::wstring& status,
+        ID2D1Brush* titleInk, ID2D1Brush* statusInk, float iconOpacity = 1.0f) {
+        const float cardH = card.bottom - card.top;
+        FillRound(card, selected ? raised_ : surface_, 16.0f);
+        if (selected) FocusRing(card, 16.0f);
+
+        const float imageSide = (std::min)(cardH - 32.0f, 116.0f);
+        const float imageTop = card.top + (cardH - imageSide) * 0.5f;
+        const D2D1_RECT_F imageRect = D2D1::RectF(card.left + 16.0f, imageTop, card.left + 16.0f + imageSide, imageTop + imageSide);
+        DrawIconTile(iconPath, imageRect, 12.0f, glyph, iconOpacity);
+
+        const float textLeft = imageRect.right + 20.0f;
+        const float textRight = card.right - 18.0f;
+        DrawText(title.c_str(), cardTitleFormat_.Get(),
+            D2D1::RectF(textLeft, imageRect.top - 2.0f, textRight, imageRect.top + 32.0f), titleInk ? titleInk : text_);
+        DrawFlow(description.c_str(), captionFormat_.Get(), textLeft, imageRect.top + 36.0f,
+            textRight - textLeft, 50.0f, muted_);
+        if (!status.empty()) {
+            DrawText(status.c_str(), captionMid_.Get(),
+                D2D1::RectF(textLeft, imageRect.bottom - 26.0f, textRight, imageRect.bottom + 2.0f),
+                statusInk ? statusInk : muted_);
+        }
+    }
+
+    static const wchar_t* ProfileActionGlyph(ProfileAction action) {
+        switch (action) {
+        case ProfileAction::Play: return L"\uE768";
+        case ProfileAction::Update: return L"\uE895";
+        case ProfileAction::Controller: return L"\uE7FC";
+        case ProfileAction::Rename: return L"\uE8AC";
+        case ProfileAction::Duplicate: return L"\uE8C8";
+        case ProfileAction::Backup: return L"\uE74E";
+        case ProfileAction::Export: return L"\uE898";
+        case ProfileAction::Delete: return L"\uE74D";
+        }
+        return L"";
+    }
+
+    static std::wstring ProfileActionLabel(const AuthUiState& state, ProfileAction action, bool isActive) {
+        switch (action) {
+        case ProfileAction::Play: return isActive ? Tr(L"Playing this") : Tr(L"Play");
+        case ProfileAction::Update: {
+            const int updates = ProfileUpdateCount(state);
+            if (updates == 1) return Tr(L"Update 1 mod");
+            if (updates > 1) return TrFormat(L"Update {0} mods", { std::to_wstring(updates) });
+            return state.modsProfileChecking ? Tr(L"Checking for updates") : Tr(L"Mods up to date");
+        }
+        case ProfileAction::Controller: return Tr(L"Controller");
+        case ProfileAction::Rename: return Tr(L"Rename");
+        case ProfileAction::Duplicate: return Tr(L"Duplicate");
+        case ProfileAction::Backup: return Tr(L"Back up");
+        case ProfileAction::Export: return Tr(L"Export for PC");
+        case ProfileAction::Delete: return Tr(L"Delete");
+        }
+        return L"";
+    }
+
+    static const wchar_t* ProfileActionHint(const AuthUiState& state, ProfileAction action, bool isActive) {
+        switch (action) {
+        case ProfileAction::Play:
+            return isActive ? Tr(L"B  Back      Play on the title screen uses this profile")
+                            : Tr(L"B  Back      A  Use this profile when you press Play");
+        case ProfileAction::Update:
+            if (ProfileUpdateCount(state) > 0) return Tr(L"B  Back      A  Download every mod update");
+            return state.modsProfileChecking ? Tr(L"B  Back      Checking Modrinth for updates")
+                                             : Tr(L"B  Back      A  Check Modrinth for updates again");
+        case ProfileAction::Controller: return Tr(L"B  Back      A  Toggle Bandit controller mod");
+        case ProfileAction::Rename: return Tr(L"B  Back      A  Rename this profile");
+        case ProfileAction::Duplicate: return Tr(L"B  Back      A  Copy this profile with its mods and worlds");
+        case ProfileAction::Backup: return Tr(L"B  Back      A  Save a backup you can restore later");
+        case ProfileAction::Export: return Tr(L"B  Back      A  Export .mrpack for PC");
+        case ProfileAction::Delete: return Tr(L"B  Back      A  Delete this profile. Undo it from Profiles.");
+        }
+        return Tr(L"B  Back");
+    }
+
     void DrawProfile(const AuthUiState& state) {
         const bool isActive = !state.modsProfileId.empty() && state.modsProfileId == state.activeProfileId;
+        const float railRight = L_ + 350.0f;
+        const float mainLeft = railRight + 46.0f;
+        const float footerTop = B_ - 62.0f;
 
-        const float btnW = 168.0f;
-        const float btnH = 58.0f;
-        const float btnGap = 10.0f;
-        const float actionBarW = state.modsProfileBuiltin ? btnW : (btnW * 6.0f + btnGap * 5.0f);
-        const float headRight = R_ - actionBarW - 30.0f;
-
-        const std::wstring nameShown = state.modsRenaming ? (state.modsRenameText + L"_") : state.modsProfileName;
         const D2D1_RECT_F back = DrawBackChip(L_, T_);
         const float headX = back.right + 20.0f;
+        const std::wstring nameShown = state.modsRenaming ? (state.modsRenameText + L"_") : state.modsProfileName;
         DrawText(nameShown.c_str(), titleFormat_.Get(),
-            D2D1::RectF(headX, T_ - 4.0f, headRight, T_ + 54.0f), state.modsRenaming ? accent_ : text_);
-        const std::wstring modCount = std::to_wstring(state.modsProfileMods.size());
-        const std::wstring sub = state.modsProfileBuiltin
-            ? TrFormat(L"{0} - Pure vanilla, always available", { state.modsProfileTargetText })
-            : state.modsProfileMods.size() == 1
-                ? TrFormat(L"{0} - {1} mod installed", { state.modsProfileTargetText, modCount })
-                : TrFormat(L"{0} - {1} mods installed", { state.modsProfileTargetText, modCount });
+            D2D1::RectF(headX, T_ - 4.0f, R_, T_ + 54.0f), state.modsRenaming ? accent_ : text_);
+
+        const size_t total = state.modsProfileMods.size();
         const size_t offCount = static_cast<size_t>(std::count(state.modsProfileModOff.begin(), state.modsProfileModOff.end(), true));
-        const std::wstring subShown = offCount == 0 ? sub
-            : sub + L", " + TrFormat(L"{0} off", { std::to_wstring(offCount) });
-        DrawText(subShown.c_str(), smallMid_.Get(), D2D1::RectF(headX, T_ + 52.0f, headRight, T_ + 84.0f), muted_);
+        std::wstring countText;
+        if (state.modsProfileBuiltin) countText = Tr(L"Pure vanilla, always available");
+        else if (total == 1) countText = Tr(L"1 mod");
+        else countText = TrFormat(L"{0} mods", { std::to_wstring(total) });
+        if (offCount > 0) countText += L", " + TrFormat(L"{0} off", { std::to_wstring(offCount) });
+        const std::wstring subtitle = state.modsProfileTargetText + L"  -  " + countText;
+        DrawText(subtitle.c_str(), smallMid_.Get(), D2D1::RectF(headX, T_ + 52.0f, R_, T_ + 84.0f), muted_);
 
-        // play sits on the right edge and the rest run leftward from it, the order the d-pad walks them
-        auto slot = [&](int fromRight) {
-            const float right = R_ - fromRight * (btnW + btnGap);
-            return D2D1::RectF(right - btnW, T_, right, T_ + btnH);
-        };
-        const D2D1_RECT_F playBtn = slot(0);
-        RegisterHit(launchhit::kProfilePlay, playBtn);
-        if (isActive) {
-            DrawButton(playBtn, L"\uE768", Tr(L"Playing"), false, ButtonKind::Muted);
-            if (state.modsProfileFocus == 0) FocusRing(playBtn, 12.0f);
-        } else {
-            DrawButton(playBtn, L"\uE768", Tr(L"Play"), state.modsProfileFocus == 0, ButtonKind::Primary);
+        const float bodyTop = T_ + 116.0f;
+        const std::vector<ProfileAction> actions = ProfileActions(state);
+        const float rowsTop = bodyTop;
+        const float rowStep = 64.0f;
+        const float rowH = 58.0f;
+        const bool railFocus = state.modsProfileFocus == profilefocus::kRail;
+        for (size_t i = 0; i < actions.size(); ++i) {
+            const ProfileAction action = actions[i];
+            const float y = rowsTop + static_cast<float>(i) * rowStep;
+            const D2D1_RECT_F row = D2D1::RectF(L_, y, railRight, y + rowH);
+            RegisterHit(launchhit::kProfileRailBase + static_cast<int>(i), row);
+            const bool focused = railFocus && static_cast<int>(i) == state.modsProfileRailSel;
+            ID2D1Brush* idle = nullptr;
+            if (action == ProfileAction::Delete) idle = danger_;
+            else if (action == ProfileAction::Play && isActive) idle = muted_;
+            else if (action == ProfileAction::Update) idle = ProfileUpdateCount(state) > 0 ? accent_ : muted_;
+            const std::wstring label = ProfileActionLabel(state, action, isActive);
+            const bool toggle = action == ProfileAction::Controller;
+            DrawRow(row, ProfileActionGlyph(action), label.c_str(), focused, false, false, false, idle, toggle ? 76.0f : 0.0f);
+            if (action == ProfileAction::Controller) {
+                DrawToggle(row.right - 16.0f, (row.top + row.bottom) * 0.5f, state.modsProfileControllerModEnabled);
+            }
         }
 
-        if (!state.modsProfileBuiltin) {
-            const D2D1_RECT_F controllerBtn = slot(1);
-            RegisterHit(launchhit::kProfileController, controllerBtn);
-            DrawButton(controllerBtn, L"\uE7FC", state.modsProfileControllerModEnabled ? Tr(L"Bandit On") : Tr(L"Bandit Off"),
-                state.modsProfileFocus == 5, ButtonKind::Neutral, state.modsProfileControllerModEnabled ? accent_ : muted_);
-
-            const D2D1_RECT_F exportBtn = slot(2);
-            RegisterHit(launchhit::kProfileExport, exportBtn);
-            DrawButton(exportBtn, L"\uE898", Tr(L"Export"), state.modsProfileFocus == 4, ButtonKind::Neutral);
-
-            const D2D1_RECT_F duplicateBtn = slot(3);
-            RegisterHit(launchhit::kProfileDuplicate, duplicateBtn);
-            DrawButton(duplicateBtn, L"\uE8C8", Tr(L"Duplicate"), state.modsProfileFocus == 6, ButtonKind::Neutral);
-
-            const D2D1_RECT_F backupBtn = slot(4);
-            RegisterHit(launchhit::kProfileBackup, backupBtn);
-            DrawButton(backupBtn, L"\uE74E", Tr(L"Backup"), state.modsProfileFocus == 3, ButtonKind::Neutral);
-
-            const D2D1_RECT_F delBtn = slot(5);
-            RegisterHit(launchhit::kProfileDelete, delBtn);
-            DrawButton(delBtn, L"\uE74D", Tr(L"Delete"), state.modsProfileFocus == 1, ButtonKind::Danger);
-        }
-
-        const bool gridFocus = state.modsProfileFocus == 2;
+        const float statusTop = rowsTop + static_cast<float>(actions.size()) * rowStep + 14.0f;
         if (!state.status.empty()) {
-            DrawText(state.status.c_str(), smallMid_.Get(),
-                D2D1::RectF(L_, T_ + 96.0f, R_, T_ + 128.0f), state.isError ? danger_ : accent_);
+            HLine(L_, railRight, statusTop);
+            DrawFlow(state.status.c_str(), smallFormat_.Get(), L_ + 4.0f, statusTop + 18.0f,
+                railRight - L_ - 4.0f, footerTop - statusTop - 30.0f, state.isError ? danger_ : accent_);
         }
 
-        const float bodyTop = T_ + 140.0f;
-        const float bodyBottom = B_ - 62.0f;
-        const D2D1_RECT_F bodyInner = D2D1::RectF(L_, bodyTop, R_, bodyBottom);
-        const int total = static_cast<int>(state.modsProfileMods.size());
+        const float fieldH = 52.0f;
+        const D2D1_RECT_F search = D2D1::RectF(mainLeft, bodyTop, R_, bodyTop + fieldH);
+        const bool searchFocused = state.modsProfileFocus == profilefocus::kSearch;
+        const int shownCount = static_cast<int>(state.modsProfileShown.size());
+        if (total > 0) {
+            RegisterHit(launchhit::kSearch, search);
+            FillRound(search, searchFocused ? raised_ : surface_, 12.0f);
+            if (searchFocused) FocusRing(search, 12.0f);
+            DrawIcon(L"\uE721", D2D1::RectF(search.left + 12.0f, search.top, search.left + 46.0f, search.bottom), searchFocused ? text_ : muted_);
+            const bool placeholder = state.modsProfileQuery.empty() && !state.modsProfileSearchEditing;
+            std::wstring shown = placeholder ? TrFormat(L"Search {0}", { Tr(ContentNoun(ContentKind::Mod, true)) }) : state.modsProfileQuery;
+            if (state.modsProfileSearchEditing) shown += L"_";
+            const float countW = state.modsProfileQuery.empty() ? 0.0f : 200.0f;
+            DrawText(shown.c_str(), smallMid_.Get(),
+                D2D1::RectF(search.left + 54.0f, search.top, search.right - 16.0f - countW, search.bottom),
+                placeholder ? muted_ : text_);
+            if (countW > 0.0f) {
+                const std::wstring matches = TrFormat(L"{0} of {1}", { std::to_wstring(shownCount), std::to_wstring(total) });
+                DrawText(matches.c_str(), valueFormat_.Get(),
+                    D2D1::RectF(search.right - 16.0f - countW, search.top, search.right - 16.0f, search.bottom), muted_);
+            }
+        }
 
-        if (total == 0) {
+        const float gridTop = search.bottom + 22.0f;
+        const float gridBottom = footerTop - 16.0f;
+        const bool gridFocus = state.modsProfileFocus == profilefocus::kGrid;
+        if (shownCount == 0) {
             g_profileRowsVisible.store(1);
-            const D2D1_RECT_F empty = D2D1::RectF(L_, bodyTop, R_, bodyTop + 150.0f);
+            std::wstring emptyText;
+            if (state.modsProfileBuiltin) emptyText = Tr(L"No mods. This is the clean vanilla game.");
+            else if (total == 0) emptyText = Tr(L"No mods yet. Set this profile active, then install mods from the other tabs.");
+            else emptyText = TrFormat(L"No {0} found", { Tr(ContentNoun(ContentKind::Mod, true)) });
+            const float emptyTop = total > 0 ? gridTop : bodyTop;
+            const D2D1_RECT_F empty = D2D1::RectF(mainLeft, emptyTop, R_, emptyTop + 150.0f);
             FillRound(empty, surface_, 16.0f);
-            DrawIcon(L"\uE74C", D2D1::RectF(empty.left + 30.0f, empty.top, empty.left + 70.0f, empty.bottom), muted_, true);
-            DrawFlow(state.modsProfileBuiltin ? Tr(L"No mods. This is the clean vanilla game.")
-                                              : Tr(L"No mods yet. Set this profile active, then install mods from the other tabs."),
-                leadFormat_.Get(), empty.left + 92.0f, empty.top + 56.0f, empty.right - empty.left - 122.0f, 80.0f, muted_);
+            DrawIcon(total > 0 ? L"\uE721" : L"\uE74C", D2D1::RectF(empty.left + 30.0f, empty.top, empty.left + 70.0f, empty.bottom), muted_, true);
+            DrawFlow(emptyText.c_str(), leadFormat_.Get(), empty.left + 92.0f, empty.top + 56.0f,
+                empty.right - empty.left - 122.0f, 80.0f, muted_);
         } else {
-            const float colGap = 12.0f;
-            const float cardGap = 10.0f;
-            const float cardW = (bodyInner.right - bodyInner.left - colGap) * 0.5f;
-            const float cardH = 62.0f;
-            const float gridH = bodyInner.bottom - bodyInner.top;
-            const int rowsVisible = (std::max)(1, static_cast<int>((gridH + cardGap) / (cardH + cardGap)));
+            const float colGap = 16.0f;
+            const float cardGap = 16.0f;
+            const float cardW = (R_ - mainLeft - colGap) * 0.5f;
+            const float gridH = gridBottom - gridTop;
+            int rowsVisible = static_cast<int>((gridH + cardGap) / (150.0f + cardGap) + 0.5f);
+            if (rowsVisible < 1) rowsVisible = 1;
+            const float cardH = (gridH - cardGap * (rowsVisible - 1)) / static_cast<float>(rowsVisible);
             g_profileRowsVisible.store(rowsVisible);
-            const int totalRows = (total + 1) / 2;
+            const int totalRows = (shownCount + 1) / 2;
             const int maxScroll = (std::max)(0, totalRows - rowsVisible);
             const int scroll = (std::min)((std::max)(0, state.modsProfileScroll), maxScroll);
 
             for (int row = scroll; row < scroll + rowsVisible && row < totalRows; ++row) {
                 for (int col = 0; col < 2; ++col) {
                     const int i = row * 2 + col;
-                    if (i >= total) break;
-                    const float x = bodyInner.left + col * (cardW + colGap);
-                    const float y = bodyInner.top + (row - scroll) * (cardH + cardGap);
+                    if (i >= shownCount) break;
+                    const size_t mod = static_cast<size_t>(state.modsProfileShown[static_cast<size_t>(i)]);
+                    const float x = mainLeft + col * (cardW + colGap);
+                    const float y = gridTop + (row - scroll) * (cardH + cardGap);
                     const D2D1_RECT_F card = D2D1::RectF(x, y, x + cardW, y + cardH);
                     RegisterHit(launchhit::kProfileGridBase + i, card);
-                    const bool sel = gridFocus && i == state.modsProfileSel;
-                    const bool off = static_cast<size_t>(i) < state.modsProfileModOff.size() && state.modsProfileModOff[static_cast<size_t>(i)];
-                    FillRound(card, sel ? text_ : surface_, 12.0f);
-                    DrawIcon(L"\uE74C", D2D1::RectF(card.left + 14.0f, card.top, card.left + 48.0f, card.bottom), sel ? onLight_ : muted_);
-                    std::wstring nm = state.modsProfileMods[static_cast<size_t>(i)];
-                    if (nm.size() > 4 && nm.compare(nm.size() - 4, 4, L".jar") == 0) nm = nm.substr(0, nm.size() - 4);
-                    const float offW = off ? 70.0f : 0.0f;
-                    DrawText(nm.c_str(), smallMid_.Get(),
-                        D2D1::RectF(card.left + 60.0f, card.top, card.right - 16.0f - offW, card.bottom), sel ? onLight_ : (off ? muted_ : text_));
-                    if (off) {
-                        DrawText(Tr(L"Off"), smallMid_.Get(),
-                            D2D1::RectF(card.right - 16.0f - offW, card.top, card.right - 16.0f, card.bottom), sel ? onLight_ : muted_);
-                    }
+
+                    const ProfileModInfo* info = ProfileModInfoAt(state, mod);
+                    const bool off = ProfileModOff(state, mod);
+                    const bool update = ProfileModHasUpdate(state, mod);
+                    std::wstring status = info && !info->version.empty() ? info->version : L"";
+                    auto addTag = [&](const std::wstring& tag) {
+                        status = status.empty() ? tag : status + L"  -  " + tag;
+                    };
+                    if (update) addTag(Tr(L"Update available"));
+                    if (off) addTag(Tr(L"Off"));
+                    const std::wstring description = info ? info->description : L"";
+                    DrawContentCard(card, gridFocus && i == state.modsProfileSel,
+                        info ? info->iconPath : L"", ContentIcon(ContentKind::Mod),
+                        ProfileModTitle(state, mod), description, status,
+                        off ? muted_ : text_, update ? accent_ : muted_, off ? 0.35f : 1.0f);
                 }
             }
 
             if (maxScroll > 0) {
-                DrawScrollThumb(R_ + 12.0f, bodyInner.top, bodyInner.bottom,
+                DrawScrollThumb(R_ + 12.0f, gridTop, gridBottom,
                     static_cast<float>(rowsVisible) / static_cast<float>(totalRows),
                     static_cast<float>(scroll) / static_cast<float>(maxScroll));
-                const std::wstring pos = TrFormat(L"row {0} / {1}", { std::to_wstring(scroll + 1), std::to_wstring(totalRows) });
-                DrawText(pos.c_str(), valueFormat_.Get(), D2D1::RectF(R_ - 300.0f, B_ - 38.0f, R_, B_), muted_);
             }
         }
 
-        std::wstring profileHint = Tr(L"B  Back");
+        std::wstring hint = Tr(L"B  Back");
         if (state.modsRenaming) {
-            profileHint = Tr(L"Type a name, then close the keyboard to save");
-        } else if (!state.modsProfileBuiltin) {
-            if (gridFocus) profileHint = Tr(L"B  Back      A  Turn on or off      X  Remove mod      Y  Rename");
-            else if (state.modsProfileFocus == 6) profileHint = Tr(L"B  Back      A  Copy this profile with its mods and worlds");
-            else if (state.modsProfileFocus == 4) profileHint = Tr(L"B  Back      A  Export .mrpack for PC");
-            else if (state.modsProfileFocus == 5) profileHint = Tr(L"B  Back      A  Toggle Bandit controller mod      Y Rename");
-            else profileHint = Tr(L"B  Back      A select      X Delete      Y Rename");
+            hint = Tr(L"Type a name, then close the keyboard to save");
+        } else if (state.modsProfileSearchEditing) {
+            hint = Tr(L"Type to search, then close the keyboard");
+        } else if (railFocus && state.modsProfileRailSel >= 0 && state.modsProfileRailSel < static_cast<int>(actions.size())) {
+            hint = ProfileActionHint(state, actions[static_cast<size_t>(state.modsProfileRailSel)], isActive);
+        } else if (searchFocused) {
+            hint = Tr(L"B  Back      A  Search the mods in this profile");
+        } else if (gridFocus && !state.modsProfileBuiltin) {
+            const int mod = ProfileSelectedMod(state);
+            hint = mod >= 0 && ProfileModHasUpdate(state, static_cast<size_t>(mod))
+                ? Tr(L"B  Back      A  Turn on or off      X  Remove mod      Y  Update mod")
+                : Tr(L"B  Back      A  Turn on or off      X  Remove mod");
         }
-        DrawFooter(profileHint.c_str(), state.modsRenaming ? accent_ : muted_);
+        DrawFooter(hint.c_str(), state.modsRenaming || state.modsProfileSearchEditing ? accent_ : muted_);
     }
 
     void DrawModsBrowser(const AuthUiState& state) {
@@ -1349,29 +1462,11 @@ private:
                 const D2D1_RECT_F card = D2D1::RectF(x, y, x + cardW, y + cardH);
                 RegisterHit(launchhit::kCardBase + i, card);
                 const bool selected = state.modsFocus == 2 && i == state.selectedModIndex;
-
-                FillRound(card, selected ? raised_ : surface_, 16.0f);
-                if (selected) FocusRing(card, 16.0f);
-
-                const float imageSide = (std::min)(cardH - 32.0f, 116.0f);
-                const float imageTop = card.top + (cardH - imageSide) * 0.5f;
-                const D2D1_RECT_F imageRect = D2D1::RectF(card.left + 16.0f, imageTop, card.left + 16.0f + imageSide, imageTop + imageSide);
                 const wchar_t* glyph = state.selectedModsTab == modstab::kProfiles
                     ? (item.projectId == L"__new__" ? L"\uE710" : L"\uE8B7")
                     : ContentIcon(item.kind);
-                DrawIconTile(item.iconPath, imageRect, 12.0f, glyph);
-
-                const float textLeft = imageRect.right + 20.0f;
-                const float textRight = card.right - 18.0f;
-                DrawText(item.title.c_str(), cardTitleFormat_.Get(),
-                    D2D1::RectF(textLeft, imageRect.top - 2.0f, textRight, imageRect.top + 32.0f), text_);
-                DrawFlow(item.description.c_str(), captionFormat_.Get(), textLeft, imageRect.top + 36.0f,
-                    textRight - textLeft, 50.0f, muted_);
-                if (!item.status.empty()) {
-                    DrawText(item.status.c_str(), captionMid_.Get(),
-                        D2D1::RectF(textLeft, imageRect.bottom - 26.0f, textRight, imageRect.bottom + 2.0f),
-                        item.installed ? ok_ : muted_);
-                }
+                DrawContentCard(card, selected, item.iconPath, glyph, item.title, item.description, item.status,
+                    text_, item.installed ? ok_ : muted_);
             }
         }
 

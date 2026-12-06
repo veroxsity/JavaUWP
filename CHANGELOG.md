@@ -2,6 +2,22 @@
 
 Notable changes to Bandit Launcher. Nightly packages are numbered by build revision rather than by release, so entries here are dated.
 
+## 2026-12-06
+
+### Added
+
+**Update your mods.** A profile shows which of its mods have updates. Press Y on a mod to update it, or pick Update to update them all. Stable mods only get stable updates.
+
+**Search a profile's mods.** A search box above the mods filters them as you type.
+
+### Changed
+
+**A tidier profile screen.** The profile's buttons are in a list on the left, and each mod is a card with its icon and description, like when you browse for mods. Rename is in the list now, since Y updates a mod.
+
+### Fixed
+
+**Long descriptions end with "...".** Descriptions too long for their card no longer stop partway through a sentence.
+
 ## 2026-12-05
 
 ### Added

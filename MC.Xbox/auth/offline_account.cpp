@@ -70,7 +70,7 @@ bool ComputeMd5(const std::string& input, unsigned char out[16]) {
         ok = true;
     }
 
-    BCryptDestroyHash(hash, 0);
+    BCryptDestroyHash(hash);
     BCryptCloseAlgorithmProvider(alg, 0);
     return ok;
 }

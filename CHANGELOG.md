@@ -2,6 +2,12 @@
 
 ## 2026-12-06
 
+### Changed
+
+**Mod loader versions updated.** The version catalog now uses Fabric Loader 0.20.1 for its Fabric targets, and newer available Forge and NeoForge builds for supported Minecraft versions. This includes Forge 47.4.29 for Minecraft 1.20.1, Forge 66.1.9 for 26.3, NeoForge 21.1.268 for 1.21.1 and NeoForge 26.3.0.119 for 26.3. Other updated targets use the newest builds checked for their Minecraft version. Babric and Cleanroom remain on their own loader tracks.
+
+## 2026-12-06
+
 ### Added
 
 **The Bandit Pack.** A ready-to-play Minecraft 1.21.11 profile made for Xbox. Find it at the top of Mods → Modpacks and Recommended.

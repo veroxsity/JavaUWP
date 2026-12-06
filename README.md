@@ -48,11 +48,12 @@ Use the **Mods** page to manage profiles and install content. Its **Worlds** tab
 
 - Separate profiles for different Minecraft versions, loaders and mod setups.
 - Modrinth and CurseForge browsing for mods, modpacks, resource packs and shaders, plus CurseForge world downloads for the selected Minecraft version.
-- Recommended mods filtered for the selected launch target.
+- Recommended mods filtered for the selected launch target, including the Xbox-ready Bandit Pack for Minecraft 1.21.11.
 - Bundled Bandit Controller support for targets that list a controller provider.
 - Profile backups and restore options, including undoing the last deleted profile.
 - Remote Files for managing profiles and worlds through a browser on the local network.
 - Download repair, current and previous run logs, and crash report ZIPs.
+- Console storage usage shown in the bottom-left corner of the title screen.
 - Optional crash and usage reporting, controlled from launcher Settings.
 
 ## Minecraft versions

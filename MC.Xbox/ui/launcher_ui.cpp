@@ -669,6 +669,16 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
             ABI::Windows::System::VirtualKey_GamepadDPadDown,
             ABI::Windows::System::VirtualKey_GamepadLeftThumbstickDown
         });
+        const bool leftDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Left,
+            ABI::Windows::System::VirtualKey_GamepadDPadLeft,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickLeft
+        });
+        const bool rightDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Right,
+            ABI::Windows::System::VirtualKey_GamepadDPadRight,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickRight
+        });
         const bool selectDown = AnyVirtualKeyDown(window, {
             ABI::Windows::System::VirtualKey_Enter,
             ABI::Windows::System::VirtualKey_Space,
@@ -1289,7 +1299,7 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
             out.accessToken = "0";
             out.userType = "legacy";
             // a local profile never expires, so the launcher does not ask for a new sign in
-            out.expiresAt = std::chrono::steady_clock::time_point::max();
+            out.expiresAt = (std::chrono::steady_clock::time_point::max)();
 
             state.status = TrFormat(L"Signed in as {0} (offline)", { a2w(out.username.c_str()) });
             state.detail = Tr(L"Offline Profile (Single-player / Local LAN only)");
@@ -1357,7 +1367,7 @@ bool ResolveLaunchAuthConfig(ICoreWindow* window, LaunchAuthConfig& out, const s
         out.accessToken = "0";
         out.userType = "legacy";
         // a local profile never expires, so the launcher does not ask for a new sign in
-        out.expiresAt = std::chrono::steady_clock::time_point::max();
+        out.expiresAt = (std::chrono::steady_clock::time_point::max)();
 
         // bind the active profile to the local account so the next launch goes straight there
         const std::wstring activeProfileId = GetActiveProfileId(runtimeRoot);

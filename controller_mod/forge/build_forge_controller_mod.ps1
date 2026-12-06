@@ -98,6 +98,16 @@ if ($patchedClient -is [string]) {
 }
 $compileJars += $mixinJar.FullName
 
+# The checked-in 1.20.1 profile can lag behind the catalog's Forge patch
+# release. Always compile against the exact target's universal Forge API jar.
+$forgeUniversalRelative = "net\minecraftforge\forge\$ForgeVersion\forge-$ForgeVersion-universal.jar"
+$forgeUniversalJar = Join-Path $gameDir ("libraries\" + $forgeUniversalRelative)
+if (-not (Test-Path -LiteralPath $forgeUniversalJar -PathType Leaf)) {
+    $forgeUniversalUri = "https://maven.minecraftforge.net/net/minecraftforge/forge/$ForgeVersion/forge-$ForgeVersion-universal.jar"
+    Save-RemoteFile -Uri $forgeUniversalUri -Path $forgeUniversalJar
+}
+$compileJars += $forgeUniversalJar
+
 foreach ($lib in $forgeProfile.libraries) {
     $artifact = $lib.downloads.artifact
     if (-not $artifact) { continue }

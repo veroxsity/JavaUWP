@@ -669,5 +669,16 @@
   "Checking sign-in": "Checking sign-in",
   "Minecraft sign-in failed": "Minecraft sign-in failed",
   "Microsoft sign-in expired": "Microsoft sign-in expired",
-  "Restart the app to request a new code.": "Restart the app to request a new code."
+  "Restart the app to request a new code.": "Restart the app to request a new code.",
+  "About this mod": "About this mod",
+  "Screenshots": "Screenshots",
+  "No screenshots available.": "No screenshots available.",
+  "View logs": "View logs",
+  "Refresh logs": "Refresh logs",
+  "Copy logs": "Copy logs",
+  "Clear log view": "Clear log view",
+  "No logs available.": "No logs available.",
+  "Previous image": "Previous image",
+  "Next image": "Next image",
+  "Image {0} of {1}": "Image {0} of {1}"
 }

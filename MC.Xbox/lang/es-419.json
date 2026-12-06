@@ -658,5 +658,16 @@
   "Checking sign-in": "Revisando inicio de sesión",
   "Minecraft sign-in failed": "El inicio de sesión de Minecraft falló",
   "Microsoft sign-in expired": "El inicio de sesión de Microsoft expiro",
-  "Restart the app to request a new code.": "Reinicia la aplicacion para solicitar un nuevo codigo."
+  "Restart the app to request a new code.": "Reinicia la aplicacion para solicitar un nuevo codigo.",
+  "About this mod": "Acerca de este mod",
+  "Screenshots": "Capturas de pantalla",
+  "No screenshots available.": "No hay imágenes disponibles.",
+  "View logs": "Ver registros",
+  "Refresh logs": "Actualizar registros",
+  "Copy logs": "Copiar registros",
+  "Clear log view": "Limpiar vista de registros",
+  "No logs available.": "No hay registros disponibles.",
+  "Previous image": "Imagen anterior",
+  "Next image": "Imagen siguiente",
+  "Image {0} of {1}": "Imagen {0} de {1}"
 }

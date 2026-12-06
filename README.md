@@ -74,7 +74,7 @@ The default target is **1.21.11 + Fabric 0.20.1**, using Java 21. The catalog al
 | `b1.7.3` | Babric + Starac 1.3.2 | Experimental. Starac provides the LWJGL 2-to-3.4.0/GLFW compatibility layer; Babric launch integration and an Xbox UWP/CoreWindow GLFW backend are still pending. |
 | `1.12.2` | Cleanroom `0.7.16-alpha` | Experimental. Uses Java 25 and SDL3; Xbox UWP SDL3/GLFW runtime validation is pending. The optional bundled Cleanroom controller may be skipped when the installer profile lacks `mcp_config`; the game target remains catalogued. Vanilla/Forge 1.12.2 is not a separate target. |
 
-Fabric uses **0.20.1** on listed targets from `1.20.1` onward, and **0.14.25** on `1.19.2` and `1.16.5`. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
+Fabric uses **0.20.1** on the catalogued Fabric targets. Babric Beta 1.7.3 keeps its separate **0.18.3** loader. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
 
 A catalog entry is not proof that the game or every mod works on Xbox. A target needs its launch files and bundled support files in the installed package. Experimental targets still need testing, and available targets can differ between builds. Check the installed launcher's target list and the release notes.
 

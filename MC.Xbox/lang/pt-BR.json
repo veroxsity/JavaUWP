@@ -200,5 +200,16 @@
   "Mesa3D — graphics compatibility": "Mesa3D — compatibilidade gráfica",
   "Modrinth and CurseForge — mod discovery": "Modrinth e CurseForge — catálogo de mods",
   "All third-party projects retain their respective licenses.": "Todos os projetos de terceiros mantêm suas respectivas licenças.",
-  "Press B or select Back to return to Settings.": "Pressione B ou selecione Voltar para retornar às configurações."
+  "Press B or select Back to return to Settings.": "Pressione B ou selecione Voltar para retornar às configurações.",
+  "About this mod": "Sobre este mod",
+  "Screenshots": "Imagens do mod",
+  "No screenshots available.": "Nenhuma imagem disponível.",
+  "View logs": "Ver logs",
+  "Refresh logs": "Atualizar logs",
+  "Copy logs": "Copiar logs",
+  "Clear log view": "Limpar visualização dos logs",
+  "No logs available.": "Nenhum log disponível.",
+  "Previous image": "Imagem anterior",
+  "Next image": "Próxima imagem",
+  "Image {0} of {1}": "Imagem {0} de {1}"
 }

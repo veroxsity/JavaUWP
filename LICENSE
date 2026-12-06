@@ -32,16 +32,7 @@ tutorials, and videos of this project, provided that:
 
 1. The content includes clear credit to veroxsity / BanditVault and a visible
    link back to the official project page or another official BanditVault page.
-2. The content does not redistribute, mirror, re upload, re package, sell, or
-   provide generated APPX packages, binaries, source archives, modified source
-   copies, private builds, or other project files that are not otherwise
-   permitted by this license.
-3. The content does not provide instructions, patches, scripts, configuration,
-   binaries, links, or other material intended to remove, bypass, disable,
-   weaken, stub, fake, or make optional Microsoft/Xbox authentication,
-   Minecraft ownership verification, token validation, account checks, or
-   entitlement enforcement.
-4. The content does not imply that veroxsity / BanditVault, Microsoft, Mojang,
+2. The content does not imply that veroxsity / BanditVault, Microsoft, Mojang,
    Xbox, Minecraft, Fabric, Forge, NeoForge, LWJGL, Mesa, or any other third
    party sponsors, endorses, or approves the content unless that permission has
    been given separately.
@@ -52,28 +43,6 @@ has given prior written permission for public hosting. Public forks, public
 mirrors, public source archives, and public modified copies are not permitted.
 
 You may not, without prior written permission from veroxsity / BanditVault:
-
-1. Redistribute, publish, mirror, upload, or otherwise share copies of this
-   project code, modified versions, forks, packaged builds, binaries, or
-   substantial portions of the project.
-2. Sublicense, sell, rent, lease, or commercially offer this project or any
-   derivative work based on it.
-3. Remove or obscure attribution, copyright notices, or license notices.
-4. Remove, bypass, disable, weaken, stub, fake, or make optional Microsoft/Xbox
-   authentication, Minecraft ownership verification, token validation, account
-   checks, or entitlement enforcement.
-5. Add or distribute offline sessions, forged sessions, fake access tokens,
-   fake UUIDs, fake XUIDs, fake Minecraft profiles, or alternate launch paths
-   intended to run Minecraft without legitimate authentication and entitlement
-   verification.
-6. Publish, distribute, host, or provide instructions, patches, binaries,
-   scripts, configuration, or other material intended to bypass authentication
-   or ownership verification in this project.
-7. Use this project to distribute Minecraft, Mojang assets, proprietary game
-   files, third-party runtime images, or other content you do not have the
-   legal right to distribute.
-8. Redistribute, mirror, re upload, re package, or otherwise share nightly,
-   pre release, release candidate, test, or generated APPX packages.
 
 All rights not expressly granted above are reserved by veroxsity / BanditVault.
 

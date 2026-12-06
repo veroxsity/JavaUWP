@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <cwctype>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,8 +69,14 @@ struct AuthUiState {
     std::vector<std::wstring> modsProfileMods;
     // parallel to modsProfileMods, true when that jar sits in disabled-mods
     std::vector<bool> modsProfileModOff;
+    std::map<std::wstring, ProfileModInfo> modsProfileInfo;
+    std::vector<int> modsProfileShown;
+    std::wstring modsProfileQuery;
+    bool modsProfileSearchEditing = false;
+    bool modsProfileChecking = false;
     int modsProfileScroll = 0;
     int modsProfileFocus = 0;
+    int modsProfileRailSel = 0;
     int modsProfileSel = 0;
     bool modsRenaming = false;
     std::wstring modsRenameText;
@@ -118,3 +127,90 @@ struct AuthUiState {
     ModSource settingsModSource = ModSource::Modrinth;
     std::wstring settingsCurseForgeKeyHint;
 };
+
+namespace profilefocus {
+constexpr int kRail = 0;
+constexpr int kSearch = 1;
+constexpr int kGrid = 2;
+}
+
+enum class ProfileAction { Play, Update, Controller, Rename, Duplicate, Backup, Export, Delete };
+
+inline std::vector<ProfileAction> ProfileActions(const AuthUiState& state) {
+    if (state.modsProfileBuiltin) return { ProfileAction::Play };
+    std::vector<ProfileAction> actions = { ProfileAction::Play };
+    if (!state.modsProfileMods.empty()) actions.push_back(ProfileAction::Update);
+    actions.insert(actions.end(), {
+        ProfileAction::Controller, ProfileAction::Rename, ProfileAction::Duplicate,
+        ProfileAction::Backup, ProfileAction::Export, ProfileAction::Delete });
+    return actions;
+}
+
+inline const ProfileModInfo* ProfileModInfoAt(const AuthUiState& state, size_t mod) {
+    if (mod >= state.modsProfileMods.size()) return nullptr;
+    const auto found = state.modsProfileInfo.find(state.modsProfileMods[mod]);
+    return found == state.modsProfileInfo.end() ? nullptr : &found->second;
+}
+
+inline std::wstring ProfileModTitle(const AuthUiState& state, size_t mod) {
+    const ProfileModInfo* info = ProfileModInfoAt(state, mod);
+    if (info && !info->name.empty()) return info->name;
+    if (mod >= state.modsProfileMods.size()) return L"";
+    std::wstring name = state.modsProfileMods[mod];
+    if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".jar") == 0) name.resize(name.size() - 4);
+    return name;
+}
+
+inline bool ProfileModOff(const AuthUiState& state, size_t mod) {
+    return mod < state.modsProfileModOff.size() && state.modsProfileModOff[mod];
+}
+
+inline bool ProfileModHasUpdate(const AuthUiState& state, size_t mod) {
+    const ProfileModInfo* info = ProfileModInfoAt(state, mod);
+    return info && !info->updateVersionId.empty();
+}
+
+inline int ProfileUpdateCount(const AuthUiState& state) {
+    int count = 0;
+    for (size_t i = 0; i < state.modsProfileMods.size(); ++i) {
+        if (ProfileModHasUpdate(state, i)) ++count;
+    }
+    return count;
+}
+
+inline int ProfileSelectedMod(const AuthUiState& state) {
+    if (state.modsProfileSel < 0 || state.modsProfileSel >= static_cast<int>(state.modsProfileShown.size())) return -1;
+    return state.modsProfileShown[static_cast<size_t>(state.modsProfileSel)];
+}
+
+inline std::wstring LowerText(std::wstring text) {
+    for (wchar_t& ch : text) ch = static_cast<wchar_t>(std::towlower(ch));
+    return text;
+}
+
+inline void RebuildProfileShown(AuthUiState& state) {
+    const int selected = ProfileSelectedMod(state);
+    const std::wstring selectedJar = selected >= 0 ? state.modsProfileMods[static_cast<size_t>(selected)] : L"";
+    const std::wstring query = LowerText(state.modsProfileQuery);
+    std::vector<std::pair<std::wstring, int>> shown;
+    for (size_t i = 0; i < state.modsProfileMods.size(); ++i) {
+        const std::wstring title = ProfileModTitle(state, i);
+        if (!query.empty()) {
+            const ProfileModInfo* info = ProfileModInfoAt(state, i);
+            std::wstring haystack = title + L" " + state.modsProfileMods[i];
+            if (info) haystack += L" " + info->description;
+            if (LowerText(haystack).find(query) == std::wstring::npos) continue;
+        }
+        shown.emplace_back(LowerText(title), static_cast<int>(i));
+    }
+    std::stable_sort(shown.begin(), shown.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    state.modsProfileShown.clear();
+    for (const auto& entry : shown) state.modsProfileShown.push_back(entry.second);
+    state.modsProfileSel = 0;
+    for (size_t i = 0; i < state.modsProfileShown.size(); ++i) {
+        if (!selectedJar.empty() && state.modsProfileMods[static_cast<size_t>(state.modsProfileShown[i])] == selectedJar) {
+            state.modsProfileSel = static_cast<int>(i);
+            break;
+        }
+    }
+}

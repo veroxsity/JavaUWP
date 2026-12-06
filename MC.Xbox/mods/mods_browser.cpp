@@ -13,6 +13,7 @@
 #include "mod_source.h"
 #include "mod_types.h"
 #include "mods_ui_globals.h"
+#include "profile_mods.h"
 #include "profiles.h"
 
 #include "third_party/miniz/miniz.h"
@@ -476,6 +477,7 @@ static void RefreshProfileModList(AuthUiState& state, const std::wstring& runtim
         state.modsProfileMods.push_back(entry.first);
         state.modsProfileModOff.push_back(entry.second);
     }
+    RebuildProfileShown(state);
 }
 
 static const int kModPageSize = 50;
@@ -1722,6 +1724,204 @@ static void StartInstallJob(const ModCard& card, const std::wstring& runtimeRoot
     }).detach();
 }
 
+struct ProfileModUpdate {
+    std::wstring jar;
+    bool off = false;
+    ProfileModInfo info;
+};
+
+static void StartProfileScan(AuthUiState& state, const std::wstring& runtimeRoot) {
+    if (state.modsProfileId.empty() || state.modsProfileBuiltin) {
+        state.modsProfileChecking = false;
+        return;
+    }
+    const LaunchTarget target = ResolveProfileTarget(runtimeRoot, GetProfileById(runtimeRoot, state.modsProfileId));
+    std::vector<std::string> loaders;
+    const std::string loader = ModrinthLoaderId(target.loader);
+    if (!loader.empty()) loaders.push_back(loader);
+    if (loader == "quilt") loaders.push_back("fabric");
+    state.modsProfileChecking = true;
+    StartProfileModScan(runtimeRoot, state.modsProfileId, w2a(target.minecraftVersion), loaders);
+}
+
+static void KeepProfileSelectionVisible(AuthUiState& state) {
+    const int rows = (std::max)(1, g_profileRowsVisible.load());
+    const int selRow = state.modsProfileSel / 2;
+    if (selRow < state.modsProfileScroll) state.modsProfileScroll = selRow;
+    else if (selRow >= state.modsProfileScroll + rows) state.modsProfileScroll = selRow - rows + 1;
+    if (state.modsProfileScroll < 0) state.modsProfileScroll = 0;
+}
+
+static void OpenProfile(AuthUiState& state, const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& name) {
+    state.modsProfileOpen = true;
+    state.modsProfileId = id;
+    state.modsProfileName = name;
+    state.modsProfileTargetText = ProfileDisplayTarget(runtimeRoot, id);
+    state.modsProfileBuiltin = id == kVanillaProfileId;
+    state.modsProfileControllerModEnabled = GetProfileById(runtimeRoot, id).controllerModEnabled;
+    state.modsProfileInfo.clear();
+    state.modsProfileQuery.clear();
+    state.modsProfileSearchEditing = false;
+    state.modsProfileScroll = 0;
+    state.modsProfileFocus = profilefocus::kRail;
+    state.modsProfileRailSel = 0;
+    state.modsProfileSel = 0;
+    RefreshProfileModList(state, runtimeRoot);
+    StartProfileScan(state, runtimeRoot);
+}
+
+static bool UpdateProfileMod(
+    const std::wstring& runtimeRoot,
+    const std::wstring& profileId,
+    const LaunchTarget& target,
+    const ProfileModUpdate& update,
+    const std::set<std::wstring>& profileProjects,
+    std::wstring& error) {
+    using namespace winrt::Windows::Data::Json;
+    const std::wstring& title = update.info.name;
+    const std::wstring url = L"https://api.modrinth.com/v2/version/" +
+        a2w(FormUrlEncode(w2a(update.info.updateVersionId)).c_str());
+    const HttpResult response = HttpGetString(url.c_str());
+    JsonObject version{ nullptr };
+    if (!response.success() || !JsonObject::TryParse(winrt::to_hstring(response.body), version)) {
+        error = TrFormat(L"Could not look up the update for {0}", { title });
+        return false;
+    }
+
+    std::wstring downloadUrl;
+    std::wstring filename;
+    std::string sha1;
+    unsigned long long size = 0;
+    if (!ExtractPrimaryModrinthFile(version, downloadUrl, filename, sha1, size) || sha1.empty()) {
+        error = TrFormat(L"The {0} version had no downloadable file", { title });
+        return false;
+    }
+    filename = SafeFileName(filename);
+    if (FindBlockedModFile(filename)) {
+        error = TrFormat(L"Blocked incompatible mod: {0}", { filename });
+        return false;
+    }
+
+    const std::wstring modsDir = ProfileModsDir(runtimeRoot, profileId);
+    const std::wstring liveDir = update.off ? ProfileDisabledModsDir(runtimeRoot, profileId) : modsDir;
+    EnsureDirectoryTree(liveDir);
+    const std::wstring temp = liveDir + L"\\" + filename + L".download";
+    DeleteFileW(temp.c_str());
+    if (!DownloadUrlToFile(downloadUrl, temp, MakeInstallProgress(TrFormat(L"Updating {0}", { title }), size))) {
+        DeleteFileW(temp.c_str());
+        error = TrFormat(L"Mod download failed: {0}", { filename });
+        return false;
+    }
+    if (!FileMatchesSha1(temp, sha1)) {
+        DeleteFileW(temp.c_str());
+        error = TrFormat(L"Mod verification failed: {0}", { filename });
+        return false;
+    }
+    std::wstring reason;
+    if (!ModJarMatchesFabricLoader(temp, w2a(target.loaderVersion), reason)) {
+        DeleteFileW(temp.c_str());
+        error = filename + L" " + reason;
+        return false;
+    }
+
+    if (version.HasKey(L"dependencies") && version.GetNamedValue(L"dependencies").ValueType() == JsonValueType::Array) {
+        const JsonArray dependencies = version.GetNamedArray(L"dependencies");
+        std::set<std::wstring> visited;
+        std::vector<std::wstring> installed;
+        for (uint32_t i = 0; i < dependencies.Size(); ++i) {
+            if (dependencies.GetAt(i).ValueType() != JsonValueType::Object) continue;
+            const JsonObject dep = dependencies.GetAt(i).GetObject();
+            if (JsonStringOrEmpty(dep, L"dependency_type") != L"required") continue;
+            const std::wstring depProject = JsonStringOrEmpty(dep, L"project_id");
+            if (depProject.empty() || profileProjects.count(depProject)) continue;
+            WriteLogF(L"Update of %s needs %s, installing it", title.c_str(), depProject.c_str());
+            if (!InstallModrinthProjectRecursive(depProject, runtimeRoot, modsDir, visited, installed, nullptr, error,
+                    w2a(target.minecraftVersion), ModrinthLoaderId(target.loader), w2a(target.loaderVersion),
+                    update.info.projectId, true)) {
+                DeleteFileW(temp.c_str());
+                return false;
+            }
+        }
+    }
+
+    const std::wstring destination = liveDir + L"\\" + filename;
+    if (!MoveFileExW(temp.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(temp.c_str());
+        error = TrFormat(L"Could not install mod: {0}", { filename });
+        return false;
+    }
+    if (_wcsicmp(filename.c_str(), update.jar.c_str()) != 0) {
+        DeleteFileW((liveDir + L"\\" + update.jar).c_str());
+        ProfileModInstallMeta meta;
+        if (ReadProfileModInstallMetaFromModsDir(modsDir, update.jar, meta)) {
+            WriteProfileModInstallMetaFromModsDir(modsDir, filename, meta);
+            DeleteFileW(ProfileModInstallMetaPathFromModsDir(modsDir, update.jar).c_str());
+        } else {
+            RecordProfileModInstall(modsDir, filename, update.info.projectId, title, false, L"");
+        }
+        ModCard card;
+        card.projectId = update.info.projectId;
+        card.title = title;
+        card.description = update.info.description;
+        card.iconPath = update.info.iconPath;
+        WriteModMeta(runtimeRoot, filename, card);
+    }
+    WriteLogF(L"Updated %s from %s to %s", title.c_str(), update.jar.c_str(), filename.c_str());
+    return true;
+}
+
+static void StartProfileUpdateJob(const AuthUiState& state, const std::wstring& runtimeRoot, const std::vector<ProfileModUpdate>& updates) {
+    if (g_installRunning.load() || updates.empty()) return;
+    g_installRunning.store(true);
+    g_installResultReady.store(false);
+    SetInstallStatus(Tr(L"Updating mods..."));
+    std::set<std::wstring> projects;
+    for (const auto& entry : state.modsProfileInfo) {
+        if (!entry.second.projectId.empty()) projects.insert(entry.second.projectId);
+    }
+    const std::wstring profileId = state.modsProfileId;
+    const LaunchTarget target = ResolveProfileTarget(runtimeRoot, GetProfileById(runtimeRoot, profileId));
+    std::thread([runtimeRoot, profileId, target, updates, projects]() {
+        int done = 0;
+        std::wstring firstError;
+        try {
+            for (const ProfileModUpdate& update : updates) {
+                SetInstallStatus(TrFormat(L"Updating {0}", { update.info.name }));
+                std::wstring error;
+                if (UpdateProfileMod(runtimeRoot, profileId, target, update, projects, error)) {
+                    ++done;
+                } else {
+                    WriteLogF(L"Update of %s failed: %s", update.info.name.c_str(), error.c_str());
+                    if (firstError.empty()) firstError = error.empty() ? TrFormat(L"Could not update {0}", { update.info.name }) : error;
+                }
+            }
+        } catch (...) {
+            if (firstError.empty()) firstError = Tr(L"Install could not finish");
+        }
+        const int total = static_cast<int>(updates.size());
+        std::wstring status;
+        if (done == total) {
+            status = total == 1 ? TrFormat(L"Updated {0}", { updates.front().info.name })
+                                : TrFormat(L"Updated {0} mods", { std::to_wstring(done) });
+        } else {
+            status = TrFormat(L"Updated {0} of {1} mods", { std::to_wstring(done), std::to_wstring(total) }) + L". " + firstError;
+        }
+        SetInstallStatus(status);
+        g_installResultOk.store(done == total);
+        g_installRunning.store(false);
+        g_installResultReady.store(true);
+    }).detach();
+}
+
+static ProfileModUpdate MakeProfileModUpdate(const AuthUiState& state, size_t mod) {
+    ProfileModUpdate update;
+    update.jar = state.modsProfileMods[mod];
+    update.off = ProfileModOff(state, mod);
+    if (const ProfileModInfo* info = ProfileModInfoAt(state, mod)) update.info = *info;
+    if (update.info.name.empty()) update.info.name = ProfileModTitle(state, mod);
+    return update;
+}
+
 static bool LoadRecommendedSlugsForTarget(
     const LaunchTarget& target,
     std::vector<std::wstring>& slugs,
@@ -2481,10 +2681,33 @@ void ShowModsPage(
     int lastEnsuredSel = -1;
     while (true) {
         PollBrowseJob(state);
-        g_modsSearchCapturing.store(state.modsSearchEditing || state.modsRenaming);
+        g_modsSearchCapturing.store(state.modsSearchEditing || state.modsRenaming || state.modsProfileSearchEditing);
         if (state.modsSearchEditing) {
             std::lock_guard<std::mutex> lk(g_modsSearchMutex);
             state.modsSearchQuery = g_modsSearchBuffer;
+        }
+        if (state.modsProfileOpen) {
+            ProfileModInfoMap scanned;
+            bool scanRunning = false;
+            if (TakeProfileModScan(state.modsProfileId, scanned, scanRunning)) {
+                state.modsProfileInfo = std::move(scanned);
+                state.modsProfileChecking = scanRunning;
+                RebuildProfileShown(state);
+                KeepProfileSelectionVisible(state);
+            }
+        }
+        if (state.modsProfileSearchEditing) {
+            std::wstring typed;
+            {
+                std::lock_guard<std::mutex> lk(g_modsSearchMutex);
+                typed = g_modsSearchBuffer;
+            }
+            if (typed != state.modsProfileQuery) {
+                state.modsProfileQuery = typed;
+                RebuildProfileShown(state);
+                state.modsProfileSel = 0;
+                state.modsProfileScroll = 0;
+            }
         }
         if (state.modsRenaming) {
             std::lock_guard<std::mutex> lk(g_modsSearchMutex);
@@ -2571,6 +2794,14 @@ void ShowModsPage(
             state.selectedModIndex = 0;
             state.modsScrollRow = 0;
         }
+        if (state.modsProfileSearchEditing &&
+            (submitRequested || (wasOskVisible && !oskVisible) || oskFocusRemoved)) {
+            ModsSearchEndInput();
+            state.modsProfileSearchEditing = false;
+            state.modsProfileSel = 0;
+            state.modsProfileScroll = 0;
+            state.modsProfileFocus = state.modsProfileShown.empty() ? profilefocus::kSearch : profilefocus::kGrid;
+        }
         if (state.modsRenaming &&
             (submitRequested || (wasOskVisible && !oskVisible) || oskFocusRemoved)) {
             std::wstring buf;
@@ -2619,6 +2850,10 @@ void ShowModsPage(
                 LoadModsTab(state, runtimeRoot);
                 loadedQuery = state.modsSearchQuery;
             }
+            if (state.modsProfileOpen) {
+                RefreshProfileModList(state, runtimeRoot);
+                StartProfileScan(state, runtimeRoot);
+            }
         }
 
         bool clickActivate = false;
@@ -2642,24 +2877,25 @@ void ShowModsPage(
                 const bool apply = moved || clicked;
 
                 if (state.modsProfileOpen) {
-                    int profileFocus = -1;
-                    if (hid == launchhit::kProfilePlay) profileFocus = 0;
-                    else if (hid == launchhit::kProfileDelete) profileFocus = 1;
-                    else if (hid == launchhit::kProfileBackup) profileFocus = 3;
-                    else if (hid == launchhit::kProfileExport) profileFocus = 4;
-                    else if (hid == launchhit::kProfileController) profileFocus = 5;
-                    else if (hid == launchhit::kProfileDuplicate) profileFocus = 6;
-                    if (profileFocus >= 0) {
-                        if (apply) state.modsProfileFocus = profileFocus;
+                    const int railCount = static_cast<int>(ProfileActions(state).size());
+                    if (hid >= launchhit::kProfileRailBase && hid < launchhit::kProfileRailBase + railCount) {
+                        if (apply) {
+                            state.modsProfileFocus = profilefocus::kRail;
+                            state.modsProfileRailSel = hid - launchhit::kProfileRailBase;
+                        }
+                        if (clicked) clickActivate = true;
+                    } else if (hid == launchhit::kSearch) {
+                        if (apply) state.modsProfileFocus = profilefocus::kSearch;
                         if (clicked) clickActivate = true;
                     } else if (hid >= launchhit::kProfileGridBase) {
                         const int gridIndex = hid - launchhit::kProfileGridBase;
-                        if (apply && gridIndex >= 0 && gridIndex < static_cast<int>(state.modsProfileMods.size())) {
-                            state.modsProfileFocus = 2;
+                        if (apply && gridIndex >= 0 && gridIndex < static_cast<int>(state.modsProfileShown.size())) {
+                            state.modsProfileFocus = profilefocus::kGrid;
                             state.modsProfileSel = gridIndex;
                         }
                         if (clicked && !state.modsProfileBuiltin) clickActivate = true;
                     } else if (hid == launchhit::kBack && clicked) {
+                        StopProfileModScan();
                         state.modsProfileOpen = false;
                         state.status.clear();
                     }
@@ -2729,149 +2965,91 @@ void ShowModsPage(
         }
 
         if (state.modsProfileOpen) {
-            const int pmTotal = static_cast<int>(state.modsProfileMods.size());
+            const std::vector<ProfileAction> actions = ProfileActions(state);
+            const int railCount = static_cast<int>(actions.size());
+            state.modsProfileRailSel = (std::max)(0, (std::min)(state.modsProfileRailSel, railCount - 1));
+            const int pmTotal = static_cast<int>(state.modsProfileShown.size());
             const int pmRows = (std::max)(1, g_profileRowsVisible.load());
-            auto pmEnsureVisible = [&]() {
-                const int selRow = state.modsProfileSel / 2;
-                if (selRow < state.modsProfileScroll) state.modsProfileScroll = selRow;
-                else if (selRow >= state.modsProfileScroll + pmRows) state.modsProfileScroll = selRow - pmRows + 1;
+            const bool hasMods = !state.modsProfileMods.empty();
+            const int focus = state.modsProfileFocus;
+            const bool pressA = (selectDown && !selectWasDown) || (enterDown && !enterWasDown) || clickActivate;
+            if (focus == profilefocus::kGrid && pmTotal == 0) state.modsProfileFocus = hasMods ? profilefocus::kSearch : profilefocus::kRail;
+            if (focus == profilefocus::kSearch && !hasMods) state.modsProfileFocus = profilefocus::kRail;
+
+            auto selectedMod = [&]() { return ProfileSelectedMod(state); };
+            auto removeSelected = [&]() {
+                const int mod = selectedMod();
+                if (mod < 0) return;
+                const std::wstring jar = state.modsProfileMods[static_cast<size_t>(mod)];
+                const std::wstring title = ProfileModTitle(state, static_cast<size_t>(mod));
+                const int removed = RemoveProfileModAndUnusedDependencies(runtimeRoot, state.modsProfileId, jar);
+                RefreshProfileModList(state, runtimeRoot);
+                const int newTotal = static_cast<int>(state.modsProfileShown.size());
+                if (state.modsProfileSel >= newTotal) state.modsProfileSel = (std::max)(0, newTotal - 1);
+                KeepProfileSelectionVisible(state);
+                state.status = removed > 1
+                    ? (removed == 2 ? TrFormat(L"Removed {0} and 1 unused dependency", { title })
+                                    : TrFormat(L"Removed {0} and {1} unused dependencies", { title, std::to_wstring(removed - 1) }))
+                    : (removed == 0 ? TrFormat(L"Could not remove {0}", { title }) : TrFormat(L"Removed {0}", { title }));
+                state.isError = removed == 0;
             };
-            const bool gridFocus = state.modsProfileFocus == 2;
-            if (backDown && !backWasDown) {
-                state.modsProfileOpen = false;
-                state.status.clear();
-            } else if (yDown && !yWasDown && !state.modsProfileBuiltin) {
+            auto toggleSelected = [&]() {
+                const int mod = selectedMod();
+                if (mod < 0) return;
+                const std::wstring jar = state.modsProfileMods[static_cast<size_t>(mod)];
+                const std::wstring title = ProfileModTitle(state, static_cast<size_t>(mod));
+                const bool turnOn = ProfileModOff(state, static_cast<size_t>(mod));
+                if (SetProfileModEnabled(runtimeRoot, state.modsProfileId, jar, turnOn)) {
+                    RefreshProfileModList(state, runtimeRoot);
+                    state.status = turnOn ? TrFormat(L"Turned on {0}", { title }) : TrFormat(L"Turned off {0}", { title });
+                    state.isError = false;
+                } else {
+                    state.status = TrFormat(L"Could not change {0}", { title });
+                    state.isError = true;
+                }
+            };
+            auto beginTyping = [&](const std::wstring& text) {
                 {
                     std::lock_guard<std::mutex> lk(g_modsSearchMutex);
-                    g_modsSearchBuffer = state.modsProfileName;
+                    g_modsSearchBuffer = text;
                     g_modsCaret = static_cast<int>(g_modsSearchBuffer.size());
                 }
-                state.modsRenameText = state.modsProfileName;
-                state.modsRenaming = true;
                 ModsSearchBeginInput();
-            } else if (!gridFocus && leftDown && !leftWasDown) {
-                if (!state.modsProfileBuiltin) {
-                    if (state.modsProfileFocus == 0) state.modsProfileFocus = 5;
-                    else if (state.modsProfileFocus == 5) state.modsProfileFocus = 4;
-                    else if (state.modsProfileFocus == 4) state.modsProfileFocus = 6;
-                    else if (state.modsProfileFocus == 6) state.modsProfileFocus = 3;
-                    else if (state.modsProfileFocus == 3) state.modsProfileFocus = 1;
-                    else state.modsProfileFocus = 1;
-                }
-            } else if (!gridFocus && rightDown && !rightWasDown) {
-                if (!state.modsProfileBuiltin) {
-                    if (state.modsProfileFocus == 1) state.modsProfileFocus = 3;
-                    else if (state.modsProfileFocus == 3) state.modsProfileFocus = 6;
-                    else if (state.modsProfileFocus == 6) state.modsProfileFocus = 4;
-                    else if (state.modsProfileFocus == 4) state.modsProfileFocus = 5;
-                    else if (state.modsProfileFocus == 5) state.modsProfileFocus = 0;
-                    else state.modsProfileFocus = 0;
-                } else {
-                    state.modsProfileFocus = 0;
-                }
-            } else if (!gridFocus && (downDown && !downWasDown)) {
-                if (pmTotal > 0) {
-                    state.modsProfileFocus = 2;
-                    state.modsProfileSel = 0;
-                    state.modsProfileScroll = 0;
-                }
-            } else if (gridFocus && (upDown && !upWasDown)) {
-                if (state.modsProfileSel < 2) {
-                    state.modsProfileFocus = state.modsProfileBuiltin ? 0 : 5;
-                }
-                else { state.modsProfileSel -= 2; pmEnsureVisible(); }
-            } else if (gridFocus && (downDown && !downWasDown)) {
-                if (state.modsProfileSel + 2 < pmTotal) { state.modsProfileSel += 2; pmEnsureVisible(); }
-            } else if (gridFocus && (leftDown && !leftWasDown)) {
-                if (state.modsProfileSel > 0) { state.modsProfileSel -= 1; pmEnsureVisible(); }
-            } else if (gridFocus && (rightDown && !rightWasDown)) {
-                if (state.modsProfileSel + 1 < pmTotal) { state.modsProfileSel += 1; pmEnsureVisible(); }
-            } else if (gridFocus && (pageDownDown && !pageDownWasDown)) {
-                state.modsProfileSel = (std::min)(pmTotal - 1, state.modsProfileSel + pmRows * 2); pmEnsureVisible();
-            } else if (gridFocus && (pageUpDown && !pageUpWasDown)) {
-                state.modsProfileSel = (std::max)(0, state.modsProfileSel - pmRows * 2); pmEnsureVisible();
-            } else if (xDown && !xWasDown) {
-                if (gridFocus && pmTotal > 0 && state.modsProfileSel < pmTotal) {
-                    const std::wstring jar = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
-                    const int removed = RemoveProfileModAndUnusedDependencies(runtimeRoot, state.modsProfileId, jar);
-                    RefreshProfileModList(state, runtimeRoot);
-                    const int newTotal = static_cast<int>(state.modsProfileMods.size());
-                    if (state.modsProfileSel >= newTotal) state.modsProfileSel = (std::max)(0, newTotal - 1);
-                    if (newTotal == 0) state.modsProfileFocus = 0;
-                    pmEnsureVisible();
-                    state.status = removed > 1
-                        ? (removed == 2 ? TrFormat(L"Removed {0} and 1 unused dependency", { jar })
-                                        : TrFormat(L"Removed {0} and {1} unused dependencies", { jar, std::to_wstring(removed - 1) }))
-                        : (removed == 0 ? TrFormat(L"Could not remove {0}", { jar }) : TrFormat(L"Removed {0}", { jar }));
-                } else if (!state.modsProfileBuiltin) {
-                    const std::wstring gone = state.modsProfileName;
-                    const bool deleted = DeleteProfile(runtimeRoot, state.modsProfileId);
-                    state.modsProfileOpen = false;
-                    LoadModsTab(state, runtimeRoot);
-                    state.status = deleted ? TrFormat(L"Deleted {0}. Use Undo deleted profile to restore it.", { gone }) : TrFormat(L"Could not delete {0}", { gone });
-                }
-            } else if ((selectDown && !selectWasDown) || (enterDown && !enterWasDown) || clickActivate) {
-                if (gridFocus && !state.modsProfileBuiltin && state.modsProfileSel >= 0 && state.modsProfileSel < pmTotal &&
-                    state.modsProfileSel < static_cast<int>(state.modsProfileModOff.size())) {
-                    const std::wstring jar = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
-                    const bool turnOn = state.modsProfileModOff[static_cast<size_t>(state.modsProfileSel)];
-                    if (SetProfileModEnabled(runtimeRoot, state.modsProfileId, jar, turnOn)) {
-                        RefreshProfileModList(state, runtimeRoot);
-                        state.status = turnOn ? TrFormat(L"Turned on {0}", { jar }) : TrFormat(L"Turned off {0}", { jar });
-                        state.isError = false;
-                    } else {
-                        state.status = TrFormat(L"Could not change {0}", { jar });
+            };
+            auto runAction = [&](ProfileAction action) {
+                switch (action) {
+                case ProfileAction::Play:
+                    if (!SetActiveProfileId(runtimeRoot, state.modsProfileId)) {
+                        state.status = Tr(L"Could not save active profile");
                         state.isError = true;
+                        return;
                     }
-                } else if (state.modsProfileFocus == 6 && !state.modsProfileBuiltin) {
-                    const std::wstring copyName = TrFormat(L"{0} copy", { state.modsProfileName });
-                    const std::wstring copyId = DuplicateProfile(runtimeRoot, state.modsProfileId, copyName);
-                    if (copyId.empty()) {
-                        state.status = TrFormat(L"Could not duplicate {0}", { state.modsProfileName });
-                        state.isError = true;
-                    } else {
-                        LoadModsTab(state, runtimeRoot);
-                        state.modsProfileId = copyId;
-                        state.modsProfileName = copyName;
-                        RefreshProfileModList(state, runtimeRoot);
-                        state.modsProfileScroll = 0;
-                        state.modsProfileSel = 0;
-                        state.status = TrFormat(L"Made {0}. Press Y to rename it.", { copyName });
-                        state.isError = false;
+                    state.activeProfileId = state.modsProfileId;
+                    state.activeProfileName = state.modsProfileName;
+                    SetModsTargetFromProfile(state, runtimeRoot, state.modsProfileId);
+                    state.status = TrFormat(L"Play will use {0}", { state.modsProfileName });
+                    state.isError = false;
+                    return;
+                case ProfileAction::Update: {
+                    std::vector<ProfileModUpdate> updates;
+                    for (size_t i = 0; i < state.modsProfileMods.size(); ++i) {
+                        if (ProfileModHasUpdate(state, i)) updates.push_back(MakeProfileModUpdate(state, i));
                     }
-                } else if (state.modsProfileFocus == 1 && !state.modsProfileBuiltin) {
-                    const std::wstring gone = state.modsProfileName;
-                    const bool deleted = DeleteProfile(runtimeRoot, state.modsProfileId);
-                    state.modsProfileOpen = false;
-                    LoadModsTab(state, runtimeRoot);
-                    state.status = deleted ? TrFormat(L"Deleted {0}. Use Undo deleted profile to restore it.", { gone }) : TrFormat(L"Could not delete {0}", { gone });
-                } else if (state.modsProfileFocus == 3 && !state.modsProfileBuiltin) {
-                    std::wstring backupDir;
-                    if (BackupProfile(runtimeRoot, state.modsProfileId, backupDir)) {
-                        LoadModsTab(state, runtimeRoot);
-                        state.status = TrFormat(L"Backed up {0}", { state.modsProfileName });
-                        state.isError = false;
-                    } else {
-                        state.status = TrFormat(L"Could not back up {0}", { state.modsProfileName });
-                        state.isError = true;
+                    if (!updates.empty()) {
+                        StartProfileUpdateJob(state, runtimeRoot, updates);
+                    } else if (!state.modsProfileChecking) {
+                        StartProfileScan(state, runtimeRoot);
+                        state.status.clear();
                     }
-                } else if (state.modsProfileFocus == 4 && !state.modsProfileBuiltin) {
-                    std::wstring exportError;
-                    const std::wstring exportPath = DefaultProfileExportPath(runtimeRoot, state.modsProfileId);
-                    if (ExportProfileMrpack(runtimeRoot, state.modsProfileId, exportPath, exportError)) {
-                        state.status = TrFormat(L"Exported {0}. Download the .mrpack from Remote Files on your PC.", { state.modsProfileName });
-                        state.isError = false;
-                    } else {
-                        state.status = exportError.empty() ? Tr(L"Could not export profile pack") : exportError;
-                        state.isError = true;
-                    }
-                } else if (state.modsProfileFocus == 5 && !state.modsProfileBuiltin) {
+                    return;
+                }
+                case ProfileAction::Controller:
                     state.modsProfileControllerModEnabled = !state.modsProfileControllerModEnabled;
                     if (!SetProfileControllerModEnabled(runtimeRoot, state.modsProfileId, state.modsProfileControllerModEnabled)) {
                         state.modsProfileControllerModEnabled = !state.modsProfileControllerModEnabled;
                         state.status = Tr(L"Could not save controller setting");
                         state.isError = true;
-                        continue;
+                        return;
                     }
                     if (state.modsProfileControllerModEnabled) {
                         const int removed = DeleteControlifyModsFromDir(ProfileModsDir(runtimeRoot, state.modsProfileId));
@@ -2887,12 +3065,116 @@ void ShowModsPage(
                             : Tr(L"Bandit controller mod disabled");
                     }
                     state.isError = false;
-                } else if (state.modsProfileFocus == 0) {
-                    if (!SetActiveProfileId(runtimeRoot, state.modsProfileId)) { state.status = Tr(L"Could not save active profile"); state.isError = true; continue; }
-                    state.activeProfileId = state.modsProfileId;
-                    state.activeProfileName = state.modsProfileName;
-                    SetModsTargetFromProfile(state, runtimeRoot, state.modsProfileId);
-                    state.status = TrFormat(L"Play will use {0}", { state.modsProfileName });
+                    return;
+                case ProfileAction::Rename:
+                    state.modsRenameText = state.modsProfileName;
+                    state.modsRenaming = true;
+                    beginTyping(state.modsProfileName);
+                    return;
+                case ProfileAction::Duplicate: {
+                    const std::wstring copyName = TrFormat(L"{0} copy", { state.modsProfileName });
+                    const std::wstring copyId = DuplicateProfile(runtimeRoot, state.modsProfileId, copyName);
+                    if (copyId.empty()) {
+                        state.status = TrFormat(L"Could not duplicate {0}", { state.modsProfileName });
+                        state.isError = true;
+                        return;
+                    }
+                    LoadModsTab(state, runtimeRoot);
+                    OpenProfile(state, runtimeRoot, copyId, copyName);
+                    state.status = TrFormat(L"Made {0}. Pick Rename to change its name.", { copyName });
+                    state.isError = false;
+                    return;
+                }
+                case ProfileAction::Backup: {
+                    std::wstring backupDir;
+                    if (BackupProfile(runtimeRoot, state.modsProfileId, backupDir)) {
+                        LoadModsTab(state, runtimeRoot);
+                        state.status = TrFormat(L"Backed up {0}", { state.modsProfileName });
+                        state.isError = false;
+                    } else {
+                        state.status = TrFormat(L"Could not back up {0}", { state.modsProfileName });
+                        state.isError = true;
+                    }
+                    return;
+                }
+                case ProfileAction::Export: {
+                    std::wstring exportError;
+                    const std::wstring exportPath = DefaultProfileExportPath(runtimeRoot, state.modsProfileId);
+                    if (ExportProfileMrpack(runtimeRoot, state.modsProfileId, exportPath, exportError)) {
+                        state.status = TrFormat(L"Exported {0}. Download the .mrpack from Remote Files on your PC.", { state.modsProfileName });
+                        state.isError = false;
+                    } else {
+                        state.status = exportError.empty() ? Tr(L"Could not export profile pack") : exportError;
+                        state.isError = true;
+                    }
+                    return;
+                }
+                case ProfileAction::Delete: {
+                    const std::wstring gone = state.modsProfileName;
+                    const bool deleted = DeleteProfile(runtimeRoot, state.modsProfileId);
+                    StopProfileModScan();
+                    state.modsProfileOpen = false;
+                    LoadModsTab(state, runtimeRoot);
+                    state.status = deleted ? TrFormat(L"Deleted {0}. Use Undo deleted profile to restore it.", { gone }) : TrFormat(L"Could not delete {0}", { gone });
+                    state.isError = !deleted;
+                    return;
+                }
+                }
+            };
+
+            if (backDown && !backWasDown) {
+                StopProfileModScan();
+                state.modsProfileOpen = false;
+                state.status.clear();
+            } else if (state.modsProfileFocus == profilefocus::kRail && upDown && !upWasDown) {
+                if (state.modsProfileRailSel > 0) --state.modsProfileRailSel;
+            } else if (state.modsProfileFocus == profilefocus::kRail && downDown && !downWasDown) {
+                if (state.modsProfileRailSel + 1 < railCount) ++state.modsProfileRailSel;
+            } else if (state.modsProfileFocus == profilefocus::kRail && rightDown && !rightWasDown) {
+                if (hasMods) state.modsProfileFocus = profilefocus::kSearch;
+            } else if (state.modsProfileFocus == profilefocus::kSearch && leftDown && !leftWasDown) {
+                state.modsProfileFocus = profilefocus::kRail;
+            } else if (state.modsProfileFocus == profilefocus::kSearch && downDown && !downWasDown) {
+                if (pmTotal > 0) {
+                    state.modsProfileFocus = profilefocus::kGrid;
+                    state.modsProfileSel = (std::min)(state.modsProfileScroll * 2, pmTotal - 1);
+                }
+            } else if (state.modsProfileFocus == profilefocus::kGrid && upDown && !upWasDown) {
+                if (state.modsProfileSel < 2) state.modsProfileFocus = profilefocus::kSearch;
+                else { state.modsProfileSel -= 2; KeepProfileSelectionVisible(state); }
+            } else if (state.modsProfileFocus == profilefocus::kGrid && downDown && !downWasDown) {
+                if (state.modsProfileSel + 2 < pmTotal) state.modsProfileSel += 2;
+                else if (state.modsProfileSel / 2 < (pmTotal - 1) / 2) state.modsProfileSel = pmTotal - 1;
+                KeepProfileSelectionVisible(state);
+            } else if (state.modsProfileFocus == profilefocus::kGrid && leftDown && !leftWasDown) {
+                if (state.modsProfileSel % 2 == 1) --state.modsProfileSel;
+                else state.modsProfileFocus = profilefocus::kRail;
+            } else if (state.modsProfileFocus == profilefocus::kGrid && rightDown && !rightWasDown) {
+                if (state.modsProfileSel % 2 == 0 && state.modsProfileSel + 1 < pmTotal) ++state.modsProfileSel;
+            } else if (state.modsProfileFocus == profilefocus::kGrid && pageDownDown && !pageDownWasDown) {
+                state.modsProfileSel = (std::min)(pmTotal - 1, state.modsProfileSel + pmRows * 2);
+                KeepProfileSelectionVisible(state);
+            } else if (state.modsProfileFocus == profilefocus::kGrid && pageUpDown && !pageUpWasDown) {
+                state.modsProfileSel = (std::max)(0, state.modsProfileSel - pmRows * 2);
+                KeepProfileSelectionVisible(state);
+            } else if (state.modsProfileFocus == profilefocus::kGrid && xDown && !xWasDown && !state.modsProfileBuiltin) {
+                removeSelected();
+            } else if (state.modsProfileFocus == profilefocus::kGrid && yDown && !yWasDown && !state.modsProfileBuiltin) {
+                const int mod = selectedMod();
+                if (mod >= 0 && ProfileModHasUpdate(state, static_cast<size_t>(mod))) {
+                    StartProfileUpdateJob(state, runtimeRoot, { MakeProfileModUpdate(state, static_cast<size_t>(mod)) });
+                } else if (mod >= 0) {
+                    state.status = TrFormat(L"{0} is up to date", { ProfileModTitle(state, static_cast<size_t>(mod)) });
+                    state.isError = false;
+                }
+            } else if (pressA) {
+                if (state.modsProfileFocus == profilefocus::kGrid) {
+                    if (!state.modsProfileBuiltin) toggleSelected();
+                } else if (state.modsProfileFocus == profilefocus::kSearch) {
+                    state.modsProfileSearchEditing = true;
+                    beginTyping(state.modsProfileQuery);
+                } else if (state.modsProfileRailSel < railCount) {
+                    runAction(actions[static_cast<size_t>(state.modsProfileRailSel)]);
                 }
             }
             if (wheelDelta != 0.0f && pmTotal > 0) {
@@ -3173,17 +3455,9 @@ void ShowModsPage(
                         state.status = Tr(L"New profile ready. Browse mods to fill it.");
                     } else if (selected.projectId == L"__profile__") {
                         SetModsTargetFromProfile(state, runtimeRoot, selected.filePath);
-                        state.modsProfileOpen = true;
-                        state.modsProfileId = selected.filePath;
-                        state.modsProfileName = selected.title;
-                        state.modsProfileTargetText = ProfileDisplayTarget(runtimeRoot, selected.filePath);
-                        state.modsProfileBuiltin = (selected.filePath == kVanillaProfileId);
-                        state.modsProfileControllerModEnabled = GetProfileById(runtimeRoot, selected.filePath).controllerModEnabled;
-                        RefreshProfileModList(state, runtimeRoot);
-                        state.modsProfileScroll = 0;
-                        state.modsProfileFocus = 0;
-                        state.modsProfileSel = 0;
+                        OpenProfile(state, runtimeRoot, selected.filePath, selected.title);
                         state.status.clear();
+                        state.isError = false;
                     }
                 } else {
                     state.modsDetailCard = selected;

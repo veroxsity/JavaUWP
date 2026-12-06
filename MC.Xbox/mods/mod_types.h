@@ -60,3 +60,14 @@ struct ModCard {
     ContentKind kind = ContentKind::Mod;
     ModSource source = ModSource::Modrinth;
 };
+
+struct ProfileModInfo {
+    std::wstring name;
+    std::wstring description;
+    std::wstring version;
+    std::wstring iconPath;
+    std::wstring projectId;
+    std::wstring versionId;
+    std::wstring updateVersionId;
+    std::wstring updateVersionName;
+};

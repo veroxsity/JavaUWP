@@ -7,9 +7,10 @@ $ErrorActionPreference = "Stop"
 
 $sourcePath = Join-Path $RepositoryRoot "glfw_shim\glfw_uwp.cpp"
 $exportsPath = Join-Path $RepositoryRoot "glfw_shim\glfw_uwp.def"
+$wglPath = Join-Path $RepositoryRoot "glfw_shim\wgl_backend.h"
 $portingPath = Join-Path $RepositoryRoot "mesa-runtime\VULKAN_COREWINDOW_PORTING.md"
 
-foreach ($path in @($sourcePath, $exportsPath, $portingPath)) {
+foreach ($path in @($sourcePath, $exportsPath, $wglPath, $portingPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Vulkan/CoreWindow contract test cannot find required file: $path"
     }
@@ -17,6 +18,7 @@ foreach ($path in @($sourcePath, $exportsPath, $portingPath)) {
 
 $source = Get-Content -LiteralPath $sourcePath -Raw
 $exports = Get-Content -LiteralPath $exportsPath -Raw
+$wgl = Get-Content -LiteralPath $wglPath -Raw
 $porting = Get-Content -LiteralPath $portingPath -Raw
 
 $checks = @(
@@ -35,8 +37,8 @@ $checks = @(
     },
     @{
         Name = "WGL backend resolves context, DC, and buffer swap entry points"
-        Pass = ($source -match 'p_create\s*=.*wglCreateContext' -and $source -match 'p_makecur\s*=.*wglMakeCurrent' -and
-            $source -match 'p_swap\s*=.*wglSwapBuffers' -and $source -match 'p_getdc\s*=.*GetDC')
+        Pass = ($wgl -match 'p_create\s*=.*wglCreateContext' -and $wgl -match 'p_makecur\s*=.*wglMakeCurrent' -and
+            $wgl -match 'p_swap\s*=.*wglSwapBuffers' -and $wgl -match 'p_getdc\s*=.*GetDC')
     },
     @{
         Name = "Vulkan loader hook is exported from the shim"

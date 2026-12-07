@@ -964,6 +964,46 @@ if (-not $SkipVersionManifests) {
         }
         Copy-Item -LiteralPath $staracSource -Destination (Join-Path $versionModsDir "starac-1.3.2+babric.jar") -Force
         Write-Host "Packaged Starac 1.3.2+babric for $targetId"
+
+        if ($row.controllerProvider -eq "babric") {
+            $gradleCommand = Get-Command gradle -ErrorAction SilentlyContinue
+            if (-not $gradleCommand) {
+                throw "Babric controller is required for $targetId, but Gradle 8.7 is unavailable."
+            }
+            $controllerProject = Join-Path $root "controller_mod\babric"
+            if (-not (Test-Path -LiteralPath (Join-Path $controllerProject "build.gradle") -PathType Leaf)) {
+                throw "Babric controller project is missing: $controllerProject"
+            }
+
+            # Babric Loom 1.5 runs on JDK 17; the packaged game still uses its
+            # separately selected Java 21 runtime.
+            $previousJavaHome = $env:JAVA_HOME
+            if ($env:JAVA17_HOME) { $env:JAVA_HOME = $env:JAVA17_HOME }
+            try {
+                Push-Location $controllerProject
+                try {
+                    & $gradleCommand.Source clean build --no-daemon
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Babric controller Gradle build failed with exit code $LASTEXITCODE."
+                    }
+                } finally {
+                    Pop-Location
+                }
+            } finally {
+                if ($null -ne $previousJavaHome) { $env:JAVA_HOME = $previousJavaHome }
+                else { Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue }
+            }
+
+            $controllerJar = Get-ChildItem -LiteralPath (Join-Path $controllerProject "build\libs") -Filter "onyx-xbox-controller-*.jar" -File |
+                Where-Object { $_.Name -notlike "*-sources.jar" -and $_.Name -notlike "*-javadoc.jar" } |
+                Sort-Object LastWriteTimeUtc -Descending |
+                Select-Object -First 1
+            if (-not $controllerJar) {
+                throw "Babric controller build produced no runtime JAR for $targetId."
+            }
+            Copy-Item -LiteralPath $controllerJar.FullName -Destination (Join-Path $versionModsDir "banditvault-babric-controller-1.0.0.jar") -Force
+            Write-Host "Packaged Onyx Xbox Controller for $targetId"
+        }
     }
 }
 

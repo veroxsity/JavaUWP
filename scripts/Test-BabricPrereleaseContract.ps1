@@ -8,7 +8,7 @@ $babric = @($catalog | Where-Object { $_.minecraftVersion -eq "b1.7.3" -and $_.l
 if ($babric.Count -ne 1) { throw "Expected exactly one Beta 1.7.3 Babric target in the catalog." }
 if ($babric[0].loaderVersion -ne "0.18.3") { throw "Beta 1.7.3 must pin the Starac-tested Babric Loader 0.18.3." }
 if ($babric[0].javaRuntime -ne "java21") { throw "Babric Beta 1.7.3 with Starac must select Java 21." }
-if ($babric[0].controllerProvider -ne "none") { throw "Babric must not claim a bundled controller provider." }
+if ($babric[0].controllerProvider -ne "babric") { throw "Babric Beta 1.7.3 must declare its bundled Xbox controller provider." }
 
 $preRelease = @($catalog | Where-Object { $_.minecraftVersion -eq "26.4-pre-2" })
 if (-not ($preRelease | Where-Object { $_.loader -eq "fabric" -and $_.loaderVersion -eq "0.20.1" })) {
@@ -28,6 +28,7 @@ $cleanroom = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\c
 $nativePrep = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runtime_manager.cpp") -Raw
 $nativeLaunch = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\minecraft_launch.cpp") -Raw
 $nativeManager = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\runtime_manager.cpp") -Raw
+$babricNative = Get-Content -LiteralPath (Join-Path $root "MC.Xbox\launch\loaders\babric.cpp") -Raw
 
 if (-not $build.Contains('$babricTargets') -or -not $build.Contains('$babricTargets | ForEach-Object { $_.loaderVersion }')) {
     throw "Build pipeline does not include Babric loader artifacts."
@@ -69,6 +70,21 @@ if ($cleanroom -notmatch '-Xmx1536M' -or $cleanroom -notmatch 'MaxDirectMemorySi
 }
 if ($cleanroom -match '-Xmx2560M' -or $cleanroom -match 'MaxDirectMemorySize=1G') {
     throw "Unsafe previous Cleanroom memory limits are still present."
+}
+
+if ($babricNative -notmatch 'packageDir \+ L"\\\\runtime\\\\version-mods\\\\"' -or
+    $babricNative -match 'L"\\\\\\\\runtime' -or
+    $babricNative -match 'java\.awt\.headless=false') {
+    throw "Babric target path or AWT headless policy is invalid."
+}
+if ($nativeLaunch -notmatch 'CoreWindow Vulkan WSI is not implemented' -or
+    $nativeLaunch -notmatch 'falling back to OpenGL' -or
+    $nativeLaunch -notmatch 'org\.lwjgl\.opengl\.libname') {
+    throw "Vulkan-to-OpenGL fallback or LWJGL OpenGL binding is missing."
+}
+if (-not $build.Contains('gradleCommand.Source clean build --no-daemon') -or
+    -not $build.Contains('banditvault-babric-controller-1.0.0.jar')) {
+    throw "Babric controller mod is not built and copied into its version-specific mods directory."
 }
 
 Write-Host "Babric catalog, Babric launch, 26.4-pre-2 alias, and Cleanroom memory contracts passed."

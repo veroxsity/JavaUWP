@@ -15,7 +15,7 @@ void BabricFinalizeVersionInfo(
     // directly from the selected target instead of inheriting a generic mods
     // directory that may point at runtime/bundled-mods or another version.
     const std::wstring targetModsDir =
-        packageDir + L"\\\\runtime\\\\version-mods\\\\" + target.targetId;
+        packageDir + L"\\runtime\\version-mods\\" + target.targetId;
     if (GetFileAttributesW(targetModsDir.c_str()) != INVALID_FILE_ATTRIBUTES) {
         info.bundledModsDir = targetModsDir;
     } else {
@@ -25,8 +25,8 @@ void BabricFinalizeVersionInfo(
     // Babric uses Fabric Loader's Knot entry point, but Beta 1.7.3 also
     // requires the separately bundled Starac compatibility bridge.
     const std::wstring packagedLoaderJar =
-        packageDir + L"\\\\runtime\\\\libraries\\\\net\\\\fabricmc\\\\fabric-loader\\\\"
-        + target.loaderVersion + L"\\\\fabric-loader-" + target.loaderVersion + L".jar";
+        packageDir + L"\\runtime\\libraries\\net\\fabricmc\\fabric-loader\\"
+        + target.loaderVersion + L"\\fabric-loader-" + target.loaderVersion + L".jar";
     if (FileExistsNonEmpty(packagedLoaderJar)) {
         info.loaderJar = packagedLoaderJar;
     }
@@ -38,7 +38,7 @@ void BabricFinalizeVersionInfo(
     info.extraGameArgs.clear();
 
     const bool beta173 = target.minecraftVersion == L"b1.7.3";
-    const std::wstring staracJar = targetModsDir + L"\\\\starac-1.3.2+babric.jar";
+    const std::wstring staracJar = targetModsDir + L"\\starac-1.3.2+babric.jar";
     const bool staracReady = !beta173 || FileExistsNonEmpty(staracJar);
 
     info.supported = !info.manifestPath.empty() &&
@@ -66,12 +66,11 @@ void BabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& 
     }
 
     if (ctx.minecraftVersion == L"b1.7.3") {
-        // minecraft_launch.cpp defaults all Xbox launches to headless AWT.
-        // Fabric Loader 0.18.3 starts Beta 1.7.3 through AppletMain/AppletFrame,
-        // so explicitly override that global default for this legacy target.
-        // The packaged java.desktop UWP patch still controls platform behavior.
-        vmOptions.push_back("-Djava.awt.headless=false");
+        // Starac replaces the legacy LWJGL2/AWT window path with GLFW.
+        // Keep AWT headless in the UWP AppContainer; setting headless=false
+        // would try to initialize a desktop toolkit that UWP does not provide.
+        vmOptions.push_back("-Djava.awt.headless=true");
         vmOptions.push_back("-Dorg.lwjgl.util.NoChecks=true");
-        WriteLog(L"Babric Beta 1.7.3 JVM compatibility options enabled.");
+        WriteLog(L"Babric Beta 1.7.3: AWT headless mode retained; Starac/GLFW owns the game window.");
     }
 }

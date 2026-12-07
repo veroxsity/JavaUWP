@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CobblemonShowdownFileSystemMixin",
+    "CreativeSearchSelectAllFixMixin",
     "MinecraftClientExitMixin",
     "MinecraftClientProbeMixin",
     "PathUtilBypassMixin",

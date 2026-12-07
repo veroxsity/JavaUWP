@@ -21,6 +21,24 @@ $porting = Get-Content -LiteralPath $portingPath -Raw
 
 $checks = @(
     @{
+        Name = "OpenGL CoreWindow WGL backend is compiled into the GLFW shim"
+        Pass = ($source -match '#include "wgl_backend\.h"' -and $source -match 'CreateWglContext\s*\(')
+    },
+    @{
+        Name = "GLFW window creation requires a real WGL context"
+        Pass = ($source -match 'glfwCreateWindow\s*\([^)]*\)\s*\{[\s\S]{0,1800}?if\s*\(!CreateWglContext\(\)\)')
+    },
+    @{
+        Name = "Context binding and frame presentation call WGL backend"
+        Pass = ($source -match 'glfwMakeContextCurrent\s*\([^)]*\)\s*\{[\s\S]{0,1200}?wglb::MakeCurrent\(true\)' -and
+            $source -match 'glfwSwapBuffers\s*\([^)]*\)\s*\{[\s\S]{0,1400}?wglb::Swap\(\)')
+    },
+    @{
+        Name = "WGL backend resolves context, DC, and buffer swap entry points"
+        Pass = ($source -match 'p_create\s*=.*wglCreateContext' -and $source -match 'p_makecur\s*=.*wglMakeCurrent' -and
+            $source -match 'p_swap\s*=.*wglSwapBuffers' -and $source -match 'p_getdc\s*=.*GetDC')
+    },
+    @{
         Name = "Vulkan loader hook is exported from the shim"
         Pass = ($source -match 'glfwInitVulkanLoader\s*\(' -and $exports -match '(?m)^\s*glfwInitVulkanLoader\s*$')
     },

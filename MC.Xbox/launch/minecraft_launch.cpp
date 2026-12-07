@@ -643,21 +643,23 @@ static bool PreloadJvm(
     const bool hasDozenIcd = GetFileAttributesW(dozenIcd.c_str()) != INVALID_FILE_ATTRIBUTES;
 
     if (graphicsBackend == L"vulkan") {
-        if (hasVulkanLoader && hasDozenIcd) {
-            if (SetEnvironmentVariableW(L"VK_DRIVER_FILES", dozenIcd.c_str())) {
-                WriteLogF(L"Vulkan backend selected: Dozen ICD=%s", dozenIcd.c_str());
-            } else {
-                WriteLogF(L"Could not select Vulkan Dozen ICD err=%u", GetLastError());
-            }
-        } else {
-            SetEnvironmentVariableW(L"VK_DRIVER_FILES", nullptr);
-            WriteLogF(L"Vulkan requested but runtime is incomplete: loader=%d ICD=%d",
-                hasVulkanLoader ? 1 : 0, hasDozenIcd ? 1 : 0);
-        }
+        // The current GLFW/CoreWindow shim has no Vulkan WSI implementation:
+        // it intentionally reports glfwVulkanSupported=false and cannot create
+        // a VkSurfaceKHR. Selecting Dozen's ICD alone therefore cannot render
+        // a Minecraft window. Fall back to the working Mesa OpenGL/WGL path
+        // instead of making the game fail during Vulkan surface creation.
+        SetEnvironmentVariableW(L"VK_DRIVER_FILES", nullptr);
+        graphicsBackend = L"opengl";
+        WriteLogF(L"Vulkan requested (loader=%d ICD=%d), but CoreWindow Vulkan WSI is not implemented; falling back to OpenGL.",
+            hasVulkanLoader ? 1 : 0, hasDozenIcd ? 1 : 0);
     } else {
         SetEnvironmentVariableW(L"VK_DRIVER_FILES", nullptr);
-        WriteLog(L"OpenGL backend selected (default)");
     }
+    if (graphicsBackend != L"opengl") {
+        graphicsBackend = L"opengl";
+        WriteLog(L"Unknown graphics backend requested; using OpenGL.");
+    }
+    WriteLog(L"OpenGL backend selected: Mesa WGL/CoreWindow");
 
     const std::wstring packagedPrefix = packagedJreRelativeDir.empty() ? L"jre" : packagedJreRelativeDir;
     auto loadPackaged = [&](const std::wstring& relativePath, const wchar_t* label) -> HMODULE {

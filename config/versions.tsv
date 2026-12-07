@@ -56,4 +56,4 @@ minecraftVersion	displayName	loader	loaderVersion	javaRuntime	supportLevel	contr
 1.19.2	1.19.2 Fabric	fabric	0.20.1	java21	testing	none	Legacy target retained; Fabric Loader upgraded to 0.19.5; bundled controller unavailable; Xbox validation pending
 1.14.2	1.14.2 Fabric	fabric	0.20.1	java21	experimental	fabric	Dedicated legacy controller variant exists; Java 21 UWP runtime; build and Xbox validation pending
 1.12.2	1.12.2 Cleanroom	cleanroom	0.7.16-alpha	current	experimental	cleanroom	Latest Cleanroom 0.7.16-alpha; Java 25; native GLFW/SDL3 requirements are resolved from its download manifest
-b1.7.3	Beta 1.7.3 Babric	babric	0.18.3	java21	experimental	none	Babric Loader 0.18.3 via Babric Meta; bundled Starac 1.3.2+babric (Modrinth fBYyB56e) supplies LWJGL 3.4.0/GLFW facade; Java 21 required; controller support is separate
+b1.7.3	Beta 1.7.3 Babric	babric	0.18.3	java21	experimental	babric	Babric Loader 0.18.3 via Babric Meta; bundled Starac 1.3.2+babric (Modrinth fBYyB56e) supplies LWJGL 3.4.0/GLFW facade; Java 21 required; Onyx Xbox Controller is bundled per-version

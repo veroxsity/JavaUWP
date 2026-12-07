@@ -11,7 +11,7 @@ Client-side Xbox controller mod for Minecraft Beta 1.7.3 on Babric, tracked and 
 
 ## Build
 
-Use JDK 17 and Gradle 8.7:
+Compile with JDK 17 and Gradle 8.7 (the Xbox game runtime is Java 21):
 
 ```sh
 gradle clean build --no-daemon
@@ -48,4 +48,5 @@ This first integration layer is deliberately conservative. Right-stick camera mo
 
 - Version catalog entry: `config/versions.tsv` (`b1.7.3`, controller provider `babric`).
 - CI workflow: `.github/workflows/babric-controller.yml` builds this project and publishes the JAR as the `onyx-xbox-controller-babric-b1.7.3` artifact.
-- Runtime packaging/loading in the Xbox launcher still requires the launcher to place the mod JAR into the Beta instance's mod-loading path and verify the Babric/Mixin bootstrap on-device. The catalog entry does not itself install the JAR.
+- The stable APPX build compiles this Gradle project and copies the runtime JAR into `runtime/version-mods/b1.7.3-babric-0.18.3/` beside Starac. The native Babric loader adds that directory to Fabric's bundled mod path.
+- CI compilation and packaging are covered; actual controller input, Babric/Mixin bootstrap, and the Beta render loop still require Xbox Dev Mode validation.

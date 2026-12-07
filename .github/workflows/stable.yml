@@ -114,6 +114,11 @@ jobs:
           restore-keys: |
             prebuilt-${{ runner.os }}-
 
+      - name: Set up Gradle 8.7 for Babric controller
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.7"
+
       - name: Prepare build cache
         shell: powershell
         run: .\scripts\setup.ps1

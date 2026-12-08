@@ -616,6 +616,65 @@ bool RenameProfile(const std::wstring& runtimeRoot, const std::wstring& id, cons
     return SaveProfiles(runtimeRoot, profiles);
 }
 
+std::wstring DuplicateProfile(const std::wstring& runtimeRoot, const std::wstring& sourceId, const std::wstring& newName) {
+    std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
+    if (sourceId.empty() || sourceId == kVanillaProfileId) return {};
+    const Profile source = GetProfileById(runtimeRoot, sourceId);
+    if (source.builtin || GetFileAttributesW(ProfileDir(runtimeRoot, sourceId).c_str()) == INVALID_FILE_ATTRIBUTES) return {};
+    const std::wstring name = newName.empty() ? source.name + L" Copy" : StripNewlines(newName);
+    const std::wstring id = MakeProfileId(runtimeRoot, name);
+    const std::wstring destination = ProfileDir(runtimeRoot, id);
+    if (!CopyDirectoryTree(ProfileDir(runtimeRoot, sourceId), destination)) {
+        DeleteDirectoryTree(destination);
+        return {};
+    }
+    std::vector<Profile> profiles = LoadProfiles(runtimeRoot);
+    Profile copy = source;
+    copy.id = id;
+    copy.name = name;
+    copy.builtin = false;
+    profiles.push_back(copy);
+    if (!SaveProfiles(runtimeRoot, profiles)) {
+        DeleteDirectoryTree(destination);
+        return {};
+    }
+    WriteLogF(L"Profile duplicated: %s -> %s", sourceId.c_str(), id.c_str());
+    return id;
+}
+
+static std::wstring DisabledModPath(const std::wstring& modsDir, const std::wstring& fileName) {
+    return modsDir + L"\\" + fileName + L".disabled";
+}
+
+bool IsProfileModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& fileName) {
+    if (id.empty() || id == kVanillaProfileId || fileName.empty()) return false;
+    if (fileName.find_first_of(L"\\/:") != std::wstring::npos) return false;
+    const std::wstring modsDir = ProfileModsDir(runtimeRoot, id);
+    const std::wstring active = modsDir + L"\\" + fileName;
+    const std::wstring disabled = DisabledModPath(modsDir, fileName);
+    return GetFileAttributesW(active.c_str()) != INVALID_FILE_ATTRIBUTES &&
+        GetFileAttributesW(disabled.c_str()) == INVALID_FILE_ATTRIBUTES;
+}
+
+bool SetProfileModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& fileName, bool enabled) {
+    std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
+    if (id.empty() || id == kVanillaProfileId || fileName.empty() ||
+        fileName.find_first_of(L"\\/:") != std::wstring::npos) return false;
+    const std::wstring modsDir = ProfileModsDir(runtimeRoot, id);
+    const std::wstring active = modsDir + L"\\" + fileName;
+    const std::wstring disabled = DisabledModPath(modsDir, fileName);
+    const std::wstring& from = enabled ? disabled : active;
+    const std::wstring& to = enabled ? active : disabled;
+    if (GetFileAttributesW(from.c_str()) == INVALID_FILE_ATTRIBUTES ||
+        GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        WriteLogF(L"Profile mod toggle failed (%s, enabled=%d), error=%lu", fileName.c_str(), enabled ? 1 : 0, GetLastError());
+        return false;
+    }
+    WriteLogF(L"Profile mod %s: %s", enabled ? L"enabled" : L"disabled", fileName.c_str());
+    return true;
+}
+
 bool SetProfileControllerModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, bool enabled) {
     std::lock_guard<std::recursive_mutex> guard(g_profilesMutex);
     if (id.empty() || id == kVanillaProfileId) return false;
@@ -744,9 +803,17 @@ void EnsureProfileGameDataInitialized(const std::wstring& runtimeRoot, const std
 std::vector<std::wstring> ListProfileMods(const std::wstring& runtimeRoot, const std::wstring& id) {
     std::vector<std::wstring> out;
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((ProfileModsDir(runtimeRoot, id) + L"\\*.jar").c_str(), &fd);
+    HANDLE h = FindFirstFileW((ProfileModsDir(runtimeRoot, id) + L"\\*.jar*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
-        do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) out.push_back(fd.cFileName); } while (FindNextFileW(h, &fd));
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            const std::wstring name = fd.cFileName;
+            if (name.size() > 13 && name.compare(name.size() - 13, 13, L".jar.disabled") == 0) {
+                out.push_back(name.substr(0, name.size() - 9));
+            } else if (name.size() > 4 && name.compare(name.size() - 4, 4, L".jar") == 0) {
+                out.push_back(name);
+            }
+        } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
     std::sort(out.begin(), out.end());

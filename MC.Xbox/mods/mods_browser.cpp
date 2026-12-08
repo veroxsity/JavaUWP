@@ -2856,7 +2856,7 @@ void ShowModsPage(
                 }
             } else if (gridFocus && (upDown && !upWasDown)) {
                 if (state.modsProfileSel < 2) {
-                    state.modsProfileFocus = state.modsProfileBuiltin ? 0 : 5;
+                    state.modsProfileFocus = state.modsProfileBuiltin ? 0 : 6;
                 }
                 else { state.modsProfileSel -= 2; pmEnsureVisible(); }
             } else if (gridFocus && (downDown && !downWasDown)) {

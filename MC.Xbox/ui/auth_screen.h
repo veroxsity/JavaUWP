@@ -1092,7 +1092,7 @@ private:
         const float btnW = 168.0f;
         const float btnH = 58.0f;
         const float btnGap = 10.0f;
-        const float actionBarW = state.modsProfileBuiltin ? btnW : (btnW * 5.0f + btnGap * 4.0f);
+        const float actionBarW = state.modsProfileBuiltin ? btnW : (btnW * 6.0f + btnGap * 5.0f);
         const float headRight = R_ - actionBarW - 30.0f;
 
         const std::wstring nameShown = state.modsRenaming ? (state.modsRenameText + L"_") : state.modsProfileName;
@@ -1149,6 +1149,10 @@ private:
             const D2D1_RECT_F delBtn = slot(4);
             RegisterHit(launchhit::kProfileDelete, delBtn);
             DrawButton(delBtn, L"\uE74D", Tr(L"Delete"), state.modsProfileFocus == 1, ButtonKind::Danger);
+
+            const D2D1_RECT_F duplicateBtn = slot(5);
+            RegisterHit(41003, duplicateBtn);
+            DrawButton(duplicateBtn, L"\uE8C8", Tr(L"Duplicate"), state.modsProfileFocus == 6, ButtonKind::Neutral);
         }
 
         const bool gridFocus = state.modsProfileFocus == 2;
@@ -1194,7 +1198,17 @@ private:
                     FillRound(card, sel ? text_ : surface_, 12.0f);
                     DrawIcon(L"\uE74C", D2D1::RectF(card.left + 14.0f, card.top, card.left + 48.0f, card.bottom), sel ? onLight_ : muted_);
                     std::wstring nm = state.modsProfileMods[static_cast<size_t>(i)];
-                    if (nm.size() > 4 && nm.compare(nm.size() - 4, 4, L".jar") == 0) nm = nm.substr(0, nm.size() - 4);
+                    const std::wstring modPrefix = std::wstring(Tr(L"Mod")) + L": ";
+                    if (nm.rfind(modPrefix, 0) == 0) {
+                        nm = nm.substr(modPrefix.size());
+                        const bool disabled = nm.size() >= 13 && nm.compare(nm.size() - 13, 13, L".jar.disabled") == 0;
+                        if (disabled) nm = nm.substr(0, nm.size() - 9);
+                        if (nm.size() > 4 && nm.compare(nm.size() - 4, 4, L".jar") == 0) nm = nm.substr(0, nm.size() - 4);
+                        if (disabled) nm += L"  (Off)";
+                    } else {
+                        const size_t colon = nm.find(L": ");
+                        if (colon != std::wstring::npos) nm = nm.substr(colon + 2);
+                    }
                     DrawText(nm.c_str(), smallMid_.Get(),
                         D2D1::RectF(card.left + 60.0f, card.top, card.right - 16.0f, card.bottom), sel ? onLight_ : text_);
                 }
@@ -1213,7 +1227,7 @@ private:
         if (state.modsRenaming) {
             profileHint = Tr(L"Type a name, then close the keyboard to save");
         } else if (!state.modsProfileBuiltin) {
-            if (gridFocus) profileHint = Tr(L"B  Back      X  Remove mod      Y  Rename");
+            if (gridFocus) profileHint = Tr(L"B  Back      A  Toggle mod      X  Remove      Y  Update");
             else if (state.modsProfileFocus == 4) profileHint = Tr(L"B  Back      A  Export .mrpack for PC");
             else if (state.modsProfileFocus == 5) profileHint = Tr(L"B  Back      A  Toggle Bandit controller mod      Y Rename");
             else profileHint = Tr(L"B  Back      A select      X Delete      Y Rename");

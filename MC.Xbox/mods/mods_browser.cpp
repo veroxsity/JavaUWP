@@ -2805,8 +2805,9 @@ void ShowModsPage(
                 const std::wstring prefix = std::wstring(Tr(L"Mod")) + L": ";
                 if (item.rfind(prefix, 0) == 0) {
                     const std::wstring jar = item.substr(prefix.size());
-                    const bool enabled = jar.size() < 14 || jar.compare(jar.size() - 14, 14, L".jar.disabled") != 0;
-                    const bool changed = SetProfileModEnabled(runtimeRoot, state.modsProfileId, jar, !enabled);
+                    const bool disabled = jar.size() >= 13 && jar.compare(jar.size() - 13, 13, L".jar.disabled") == 0;
+                    const std::wstring baseJar = disabled ? jar.substr(0, jar.size() - 9) : jar;
+                    const bool changed = SetProfileModEnabled(runtimeRoot, state.modsProfileId, baseJar, disabled);
                     state.modsProfileMods = ListProfileLocalContentForUi(runtimeRoot, state.modsProfileId);
                     state.status = changed ? (enabled ? TrFormat(L"Disabled {0}", { jar }) : TrFormat(L"Enabled {0}", { jar }))
                                            : TrFormat(L"Could not change {0}", { jar });

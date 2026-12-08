@@ -404,7 +404,7 @@ static std::vector<std::wstring> ListProfileLocalContentForUi(
         do {
             if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
             if (jarsOnly && ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-                !EndsWithInsensitive(fd.cFileName, L".jar"))) continue;
+                (!EndsWithInsensitive(fd.cFileName, L".jar") && !EndsWithInsensitive(fd.cFileName, L".jar.disabled")))) continue;
             out.push_back(label + L": " + fd.cFileName);
         } while (FindNextFileW(h, &fd));
         FindClose(h);
@@ -2800,6 +2800,23 @@ void ShowModsPage(
             if (backDown && !backWasDown) {
                 state.modsProfileOpen = false;
                 state.status.clear();
+            } else if (yDown && !yWasDown && gridFocus && pmTotal > 0 && state.modsProfileSel < pmTotal) {
+                const std::wstring item = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
+                const std::wstring prefix = std::wstring(Tr(L"Mod")) + L": ";
+                if (item.rfind(prefix, 0) == 0) {
+                    const std::wstring jar = item.substr(prefix.size());
+                    const bool enabled = jar.size() < 14 || jar.compare(jar.size() - 14, 14, L".jar.disabled") != 0;
+                    const bool changed = SetProfileModEnabled(runtimeRoot, state.modsProfileId, jar, !enabled);
+                    state.modsProfileMods = ListProfileLocalContentForUi(runtimeRoot, state.modsProfileId);
+                    state.status = changed ? (enabled ? TrFormat(L"Disabled {0}", { jar }) : TrFormat(L"Enabled {0}", { jar }))
+                                           : TrFormat(L"Could not change {0}", { jar });
+                    state.isError = !changed;
+                    if (state.modsProfileSel >= static_cast<int>(state.modsProfileMods.size()))
+                        state.modsProfileSel = (std::max)(0, static_cast<int>(state.modsProfileMods.size()) - 1);
+                } else {
+                    state.status = Tr(L"Only mods can be turned on or off");
+                    state.isError = true;
+                }
             } else if (yDown && !yWasDown && !state.modsProfileBuiltin) {
                 {
                     std::lock_guard<std::mutex> lk(g_modsSearchMutex);
@@ -2811,7 +2828,8 @@ void ShowModsPage(
                 ModsSearchBeginInput();
             } else if (!gridFocus && leftDown && !leftWasDown) {
                 if (!state.modsProfileBuiltin) {
-                    if (state.modsProfileFocus == 0) state.modsProfileFocus = 5;
+                    if (state.modsProfileFocus == 0) state.modsProfileFocus = 6;
+                    else if (state.modsProfileFocus == 6) state.modsProfileFocus = 5;
                     else if (state.modsProfileFocus == 5) state.modsProfileFocus = 4;
                     else if (state.modsProfileFocus == 4) state.modsProfileFocus = 3;
                     else if (state.modsProfileFocus == 3) state.modsProfileFocus = 1;
@@ -2822,7 +2840,8 @@ void ShowModsPage(
                     if (state.modsProfileFocus == 1) state.modsProfileFocus = 3;
                     else if (state.modsProfileFocus == 3) state.modsProfileFocus = 4;
                     else if (state.modsProfileFocus == 4) state.modsProfileFocus = 5;
-                    else if (state.modsProfileFocus == 5) state.modsProfileFocus = 0;
+                    else if (state.modsProfileFocus == 5) state.modsProfileFocus = 6;
+                    else if (state.modsProfileFocus == 6) state.modsProfileFocus = 0;
                     else state.modsProfileFocus = 0;
                 } else {
                     state.modsProfileFocus = 0;
@@ -2893,6 +2912,24 @@ void ShowModsPage(
                         state.isError = false;
                     } else {
                         state.status = exportError.empty() ? Tr(L"Could not export profile pack") : exportError;
+                        state.isError = true;
+                    }
+                } else if (state.modsProfileFocus == 6 && !state.modsProfileBuiltin) {
+                    const std::wstring duplicateId = DuplicateProfile(runtimeRoot, state.modsProfileId);
+                    if (!duplicateId.empty()) {
+                        const Profile duplicate = GetProfileById(runtimeRoot, duplicateId);
+                        state.modsProfileId = duplicateId;
+                        state.modsProfileName = duplicate.name;
+                        state.modsProfileTargetText = ProfileDisplayTarget(runtimeRoot, duplicateId);
+                        state.modsProfileMods = ListProfileLocalContentForUi(runtimeRoot, duplicateId);
+                        state.modsProfileControllerModEnabled = duplicate.controllerModEnabled;
+                        state.modsProfileScroll = 0;
+                        state.modsProfileSel = 0;
+                        state.modsProfileFocus = 0;
+                        state.status = TrFormat(L"Duplicated profile: {0}", { duplicate.name });
+                        state.isError = false;
+                    } else {
+                        state.status = Tr(L"Could not duplicate profile");
                         state.isError = true;
                     }
                 } else if (state.modsProfileFocus == 5 && !state.modsProfileBuiltin) {

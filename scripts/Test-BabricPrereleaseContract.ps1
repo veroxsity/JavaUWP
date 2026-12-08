@@ -77,7 +77,7 @@ if ($babricNative -notmatch 'packageDir \+ L"\\\\runtime\\\\version-mods\\\\"' -
     $babricNative -match 'java\.awt\.headless=false') {
     throw "Babric target path or AWT headless policy is invalid."
 }
-if ($nativeLaunch -notmatch 'CoreWindow Vulkan WSI is not implemented' -or
+if ($nativeLaunch -notmatch 'SharedLibraryExtractPath' -or $babricNative -notmatch 'java\.awt\.headless=true') {\n    throw "Babric must use headless AWT and LWJGL 3.4 native extraction from the app-writable temp path."\n}\n\nif ($nativeLaunch -notmatch 'CoreWindow Vulkan WSI is not implemented' -or
     $nativeLaunch -notmatch 'falling back to OpenGL' -or
     $nativeLaunch -notmatch 'org\.lwjgl\.opengl\.libname') {
     throw "Vulkan-to-OpenGL fallback or LWJGL OpenGL binding is missing."

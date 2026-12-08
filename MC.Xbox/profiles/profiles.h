@@ -56,6 +56,9 @@ bool RestoreProfileBackup(const std::wstring& runtimeRoot, const std::wstring& b
 bool DeleteProfilePermanent(const std::wstring& runtimeRoot, const std::wstring& id);
 bool DeleteProfile(const std::wstring& runtimeRoot, const std::wstring& id);
 bool RenameProfile(const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& newName);
+std::wstring DuplicateProfile(const std::wstring& runtimeRoot, const std::wstring& sourceId, const std::wstring& newName = L"");
+bool SetProfileModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& fileName, bool enabled);
+bool IsProfileModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, const std::wstring& fileName);
 bool SetProfileControllerModEnabled(const std::wstring& runtimeRoot, const std::wstring& id, bool enabled);
 
 void EnsureProfilesInitialized(const std::wstring& runtimeRoot);

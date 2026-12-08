@@ -2706,6 +2706,7 @@ void ShowModsPage(
                     else if (hid == launchhit::kProfileBackup) profileFocus = 3;
                     else if (hid == launchhit::kProfileExport) profileFocus = 4;
                     else if (hid == launchhit::kProfileController) profileFocus = 5;
+                    else if (hid == 41003) profileFocus = 6;
                     if (profileFocus >= 0) {
                         if (apply) state.modsProfileFocus = profileFocus;
                         if (clicked) clickActivate = true;
@@ -2889,7 +2890,23 @@ void ShowModsPage(
                     state.status = deleted ? TrFormat(L"Deleted {0}. Use Undo deleted profile to restore it.", { gone }) : TrFormat(L"Could not delete {0}", { gone });
                 }
             } else if ((selectDown && !selectWasDown) || (enterDown && !enterWasDown) || clickActivate) {
-                if (state.modsProfileFocus == 1 && !state.modsProfileBuiltin) {
+                if (gridFocus && pmTotal > 0 && state.modsProfileSel < pmTotal) {
+                    const item = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
+                    const prefix = std::wstring(Tr(L"Mod")) + L": ";
+                    if (item.rfind(prefix, 0) == 0) {
+                        const std::wstring file = item.substr(prefix.size());
+                        const bool disabled = file.size() >= 13 && file.compare(file.size() - 13, 13, L".jar.disabled") == 0;
+                        const std::wstring baseJar = disabled ? file.substr(0, file.size() - 9) : file;
+                        const bool changed = SetProfileModEnabled(runtimeRoot, state.modsProfileId, baseJar, disabled);
+                        state.modsProfileMods = ListProfileLocalContentForUi(runtimeRoot, state.modsProfileId);
+                        state.status = changed ? (disabled ? TrFormat(L"Enabled {0}", { baseJar }) : TrFormat(L"Disabled {0}", { baseJar }))
+                                               : TrFormat(L"Could not change {0}", { baseJar });
+                        state.isError = !changed;
+                    } else {
+                        state.status = Tr(L"Only mods can be turned on or off");
+                        state.isError = true;
+                    }
+                } else if (state.modsProfileFocus == 1 && !state.modsProfileBuiltin) {
                     const std::wstring gone = state.modsProfileName;
                     const bool deleted = DeleteProfile(runtimeRoot, state.modsProfileId);
                     state.modsProfileOpen = false;

@@ -2873,8 +2873,8 @@ void ShowModsPage(
                 }
             } else if ((selectDown && !selectWasDown) || (enterDown && !enterWasDown) || clickActivate) {
                 if (gridFocus && pmTotal > 0 && state.modsProfileSel < pmTotal) {
-                    const item = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
-                    const prefix = std::wstring(Tr(L"Mod")) + L": ";
+                    const std::wstring item = state.modsProfileMods[static_cast<size_t>(state.modsProfileSel)];
+                    const std::wstring prefix = std::wstring(Tr(L"Mod")) + L": ";
                     if (item.rfind(prefix, 0) == 0) {
                         const std::wstring file = item.substr(prefix.size());
                         const bool disabled = file.size() >= 13 && file.compare(file.size() - 13, 13, L".jar.disabled") == 0;

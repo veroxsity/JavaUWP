@@ -16,7 +16,7 @@ $sourceDir = Join-Path $cacheRoot "src"
 $buildDir = Join-Path $cacheRoot "build"
 $installDir = Join-Path $cacheRoot "install"
 $stampPath = Join-Path $cacheRoot "build.stamp"
-$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0|jvm-main-ready-embedded-v5"
+$stamp = "SDL3-UWP|$commit|x64|WindowsStore|10.0|jvm-main-ready-embedded-v6-xbox-video-fallback"
 
 if (-not $OutputDir) {
     $OutputDir = Join-Path (Get-ConfigPath "BuildDir") "sdl3-uwp"
@@ -58,6 +58,54 @@ if ($mainReadyMatch.Success) {
     [IO.File]::WriteAllText($sdlCore, $sdlText)
 } elseif ($sdlText -notmatch '(?s)#if defined\(SDL_PLATFORM_WINRT\)\s+static bool SDL_MainIsReady = true;') {
     throw "Could not locate SDL_MainIsReady declaration in SDL.c; refusing to build an unpatched SDL3."
+}
+
+# SDL video initialization can fail before window creation when DXGI factory
+# discovery is unavailable in the Xbox UWP app container. The WinRT driver
+# already knows the active Xbox output size; register a single CoreWindow
+# display as a fallback instead of aborting SDL_INIT_VIDEO.
+$winrtVideo = Join-Path $sourceDir "src\\video\\winrt\\SDL_winrtvideo.cpp"
+$videoText = [IO.File]::ReadAllText($winrtVideo)
+$dxgiInitPattern = '(?s)hr = CreateDXGIFactory1\\(SDL_IID_IDXGIFactory2, \\(void \\*\\*\\)&dxgiFactory2\\);\\s+if \\(FAILED\\(hr\\)\\) \\{\\s+return WIN_SetErrorFromHRESULT\\(__FUNCTION__ ", CreateDXGIFactory1\\(\\) failed", hr\\);\\s+\\}'
+$dxgiFallback = @'
+hr = CreateDXGIFactory1(SDL_IID_IDXGIFactory2, (void **)&dxgiFactory2);
+    if (FAILED(hr)) {
+        if (SDL_GetWinRTDeviceFamily() != SDL_WINRT_DEVICEFAMILY_XBOX) {
+            return WIN_SetErrorFromHRESULT(__FUNCTION__ ", CreateDXGIFactory1() failed", hr);
+        }
+
+        SDL_VideoDisplay display;
+        SDL_DisplayMode mode;
+        SDL_zero(display);
+        SDL_zero(mode);
+        const int fallbackWidth = WINRT_CachedOutputValid ? WINRT_CachedOutputWidth : 1920;
+        const int fallbackHeight = WINRT_CachedOutputValid ? WINRT_CachedOutputHeight : 1080;
+        display.name = SDL_strdup("Xbox CoreWindow fallback display");
+        mode.w = fallbackWidth;
+        mode.h = fallbackHeight;
+        mode.format = SDL_PIXELFORMAT_ARGB8888;
+        mode.pixel_density = 1.0f;
+        display.desktop_mode = mode;
+        if (SDL_AddVideoDisplay(&display, false) == 0) {
+            if (display.name) {
+                SDL_free(display.name);
+            }
+            return SDL_SetError("Failed to register Xbox CoreWindow fallback display");
+        }
+        if (display.name) {
+            SDL_free(display.name);
+        }
+        SDL_Log("WinRT: CreateDXGIFactory1 failed (HRESULT=0x%08X); using CoreWindow fallback display %dx%d",
+                (unsigned)hr, fallbackWidth, fallbackHeight);
+        return true;
+    }
+'@
+$dxgiMatch = [regex]::Match($videoText, $dxgiInitPattern)
+if ($dxgiMatch.Success) {
+    $videoText = $videoText.Substring(0, $dxgiMatch.Index) + $dxgiFallback + $videoText.Substring($dxgiMatch.Index + $dxgiMatch.Length)
+    [IO.File]::WriteAllText($winrtVideo, $videoText)
+} elseif ($videoText -notmatch 'Xbox CoreWindow fallback display') {
+    throw "Could not locate WINRT_InitModes DXGI factory failure path; refusing to build SDL3 without the Xbox video fallback."
 }
 
 if ((Test-Path $dllPath) -and (Test-Path $stampPath) -and ([IO.File]::ReadAllText($stampPath).Trim() -eq $stamp)) {

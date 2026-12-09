@@ -611,8 +611,20 @@ static bool PreloadJvm(
     HMODULE* jvmModule) {
     const std::wstring jreBin = jreDir + L"\\bin";
     const std::wstring jreServer = jreBin + L"\\server";
-    std::wstring graphicsRuntime = GetEnvVarString(L"MC_GRAPHICS_RUNTIME");
-    if (graphicsRuntime.empty()) graphicsRuntime = L"mesa";
+    std::wstring graphicsRuntime = ToLowerW(TrimWhitespace(GetEnvVarString(L"MC_GRAPHICS_RUNTIME")));
+    // The GLFW shim normalizes console aliases (Series/SeriesX/SeriesS/Auto)
+    // to the packaged Mesa runtime. Normalize here too: otherwise the JVM
+    // preloader searches graphics\\seriesx\\opengl32.dll while the shim
+    // correctly searches graphics\\mesa\\opengl32.dll.
+    if (graphicsRuntime.empty() ||
+        graphicsRuntime == L"auto" ||
+        graphicsRuntime == L"series" ||
+        graphicsRuntime == L"seriesx" ||
+        graphicsRuntime == L"seriess" ||
+        graphicsRuntime != L"mesa") {
+        graphicsRuntime = L"mesa";
+    }
+    SetEnvironmentVariableW(L"MC_GRAPHICS_RUNTIME", graphicsRuntime.c_str());
     const std::wstring graphicsDir = exeDir + L"\\graphics\\" + graphicsRuntime;
     // Cleanroom 1.12.2 creates its window through its own SDL path rather than
     // LWJGL's org.lwjgl.opengl.libname property. Put Mesa's OpenGL DLL on the

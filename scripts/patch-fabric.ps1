@@ -36,7 +36,8 @@ $jarExe = Join-Path $java "bin\jar.exe"
 $patchSources = @(
     (Join-Path $patch "LoaderUtil.java"),
     (Join-Path $patch "FileSystemUtil.java"),
-    (Join-Path $patch "FabricLauncherBase.java")
+    (Join-Path $patch "FabricLauncherBase.java"),
+    (Join-Path $patch "AppletMain.java")
 )
 if ($hasTinyRemapperOutputConsumer) {
     $patchSources += @(

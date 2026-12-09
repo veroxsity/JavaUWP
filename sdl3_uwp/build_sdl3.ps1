@@ -64,9 +64,9 @@ if ($mainReadyMatch.Success) {
 # discovery is unavailable in the Xbox UWP app container. The WinRT driver
 # already knows the active Xbox output size; register a single CoreWindow
 # display as a fallback instead of aborting SDL_INIT_VIDEO.
-$winrtVideo = Join-Path $sourceDir "src\\video\\winrt\\SDL_winrtvideo.cpp"
+$winrtVideo = Join-Path $sourceDir "src\video\winrt\SDL_winrtvideo.cpp"
 $videoText = [IO.File]::ReadAllText($winrtVideo)
-$dxgiInitPattern = '(?s)hr = CreateDXGIFactory1\\(SDL_IID_IDXGIFactory2, \\(void \\*\\*\\)&dxgiFactory2\\);\\s+if \\(FAILED\\(hr\\)\\) \\{\\s+return WIN_SetErrorFromHRESULT\\(__FUNCTION__ ", CreateDXGIFactory1\\(\\) failed", hr\\);\\s+\\}'
+$dxgiInitPattern = '(?s)hr = CreateDXGIFactory1\(SDL_IID_IDXGIFactory2, \(void \*\*\)&dxgiFactory2\);\s+if \(FAILED\(hr\)\) \{\s+return WIN_SetErrorFromHRESULT\(__FUNCTION__ ", CreateDXGIFactory1\(\) failed", hr\);\s+\}'
 $dxgiFallback = @'
 hr = CreateDXGIFactory1(SDL_IID_IDXGIFactory2, (void **)&dxgiFactory2);
     if (FAILED(hr)) {

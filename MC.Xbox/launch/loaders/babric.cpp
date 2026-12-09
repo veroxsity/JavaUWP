@@ -70,7 +70,8 @@ void BabricAddJvmOptions(const LoaderJvmContext& ctx, std::vector<std::string>& 
         // Keep AWT headless in the UWP AppContainer; setting headless=false
         // would try to initialize a desktop toolkit that UWP does not provide.
         vmOptions.push_back("-Djava.awt.headless=true");
+        vmOptions.push_back("-Dbanditvault.awt.skipAppletFrame=true");
         vmOptions.push_back("-Dorg.lwjgl.util.NoChecks=true");
-        WriteLog(L"Babric Beta 1.7.3: AWT headless mode retained; Starac/GLFW owns the game window.");
+        WriteLog(L"Babric Beta 1.7.3: bypassing Fabric AppletFrame; headless Applet bootstrap delegates the game window to Starac/GLFW.");
     }
 }

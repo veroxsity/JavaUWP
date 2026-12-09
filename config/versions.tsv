@@ -53,6 +53,7 @@ minecraftVersion	displayName	loader	loaderVersion	javaRuntime	supportLevel	contr
 1.20.4	1.20.4 Fabric	fabric	0.20.1	java21	testing	fabric	Legacy target retained
 1.20.1	1.20.1 Fabric	fabric	0.20.1	java21	testing	fabric	Legacy target retained
 1.20.1	1.20.1 Forge	forge	47.4.29	java21	experimental	forge	Legacy target retained
+1.16.5	1.16.5 Fabric	fabric	0.20.1	java21	experimental	none	Legacy Fabric target; Java 21 UWP runtime; controller integration not bundled; Xbox validation pending
 1.19.2	1.19.2 Fabric	fabric	0.20.1	java21	testing	none	Legacy target retained; Fabric Loader upgraded to 0.19.5; bundled controller unavailable; Xbox validation pending
 1.14.2	1.14.2 Fabric	fabric	0.20.1	java21	experimental	fabric	Dedicated legacy controller variant exists; Java 21 UWP runtime; build and Xbox validation pending
 1.12.2	1.12.2 Cleanroom	cleanroom	0.7.16-alpha	current	experimental	cleanroom	Latest Cleanroom 0.7.16-alpha; Java 25; native GLFW/SDL3 requirements are resolved from its download manifest

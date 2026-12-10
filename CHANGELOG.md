@@ -2,6 +2,12 @@
 
 Notable changes to Bandit Launcher. Nightly packages are numbered by build revision rather than by release, so entries here are dated.
 
+## 2026-12-09
+
+### Changed
+
+**Newer graphics driver.** Minecraft now runs on Mesa 26.3.1, up from 26.1.3. Frame rates with vsync on are the same as before.
+
 ## 2026-12-06
 
 ### Added

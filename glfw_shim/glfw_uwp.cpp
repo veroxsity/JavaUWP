@@ -1916,7 +1916,7 @@ static bool CreateWglContext() {
     if (!wglb::Load(WglLoadDll, WglLogLine)) return false;
     if (!wglb::CreateContext(reinterpret_cast<HWND>(g_coreWindow.Get()))) return false;
     g_opengl32 = wglb::OpenGL32();
-    ShimLog("WGL backend ready (mesa 26.1.3 d3d12), creatorTid=%lu", GetCurrentThreadId());
+    ShimLog("WGL backend ready (mesa 26.3.1 d3d12), creatorTid=%lu", GetCurrentThreadId());
     return true;
 }
 

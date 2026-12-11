@@ -819,9 +819,25 @@ static bool UpdatePhysicalKeyState(int key, int action) {
 }
 
 static void ClearKeyboardState() {
-    ZeroMemory(g_physical_key_state, sizeof(g_physical_key_state));
+    // Focus/visibility loss can happen while a key is held. Send the matching
+    // GLFW_RELEASE before clearing physical state so keybind consumers (notably
+    // voice-chat push-to-talk) never remain latched after the window deactivates.
     for (int key = 0; key < (int)sizeof(g_key_state); ++key) {
+        if (!g_physical_key_state[key]) {
+            continue;
+        }
+
+        const unsigned char previous = g_key_state[key];
+        g_physical_key_state[key] = GLFW_RELEASE;
         g_key_state[key] = g_controller_key_state[key] ? GLFW_PRESS : GLFW_RELEASE;
+
+        if (previous == GLFW_PRESS && g_key_state[key] == GLFW_RELEASE && g_key_cb) {
+            g_key_cb((GLFWwindow*)&g_fake_window, key, 0, GLFW_RELEASE, CurrentGlfwMods());
+            if (g_key_log_count < 32) {
+                ++g_key_log_count;
+                ShimLog("Key release synthesized on focus loss key=%d", key);
+            }
+        }
     }
 }
 

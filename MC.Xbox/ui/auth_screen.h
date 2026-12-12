@@ -204,6 +204,8 @@ public:
             else DrawModsBrowser(state);
         } else if (state.showChangelog) {
             DrawChangelog(state);
+        } else if (state.showWipeConfirm) {
+            DrawWipeConfirm(state);
         } else if (state.showSettings) {
             DrawSettings(state);
         } else if (state.showCrashScreen) {
@@ -757,8 +759,8 @@ private:
     void DrawSettings(const AuthUiState& state) {
         DrawHeader(Tr(L"Settings"));
 
-        const float rowH = 88.0f;
-        const float rowGap = 10.0f;
+        const float rowH = 78.0f;
+        const float rowGap = 8.0f;
         float rowY = T_ + 104.0f;
 
         auto row = [&](int index, const wchar_t* label, const wchar_t* sub, float controlW) {
@@ -767,8 +769,8 @@ private:
             FillRound(r, sel ? raised_ : surface_, 14.0f);
             if (sel) FocusRing(r, 14.0f);
             const float textRight = r.right - controlW - 44.0f;
-            DrawText(label, rowStrongFormat_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 10.0f, textRight, r.top + 48.0f), text_);
-            DrawText(sub, smallMid_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 46.0f, textRight, r.bottom - 10.0f), muted_);
+            DrawText(label, rowStrongFormat_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 8.0f, textRight, r.top + 44.0f), index == 6 ? danger_ : text_);
+            DrawText(sub, smallMid_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 42.0f, textRight, r.bottom - 8.0f), muted_);
             RegisterHit(launchhit::kSettingsRowBase + index, r);
             rowY = r.bottom + rowGap;
             return r;
@@ -830,6 +832,12 @@ private:
             d2dContext_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x - 32.0f, mid), 11.0f, 11.0f), line_, 1.5f);
         }
 
+        {
+            const D2D1_RECT_F r = row(6, Tr(L"Delete everything"),
+                Tr(L"Removes every profile, world, mod, download and setting from this console, and signs you out."), 60.0f);
+            DrawIcon(L"\uE74D", D2D1::RectF(r.right - 70.0f, r.top, r.right - 22.0f, r.bottom), danger_);
+        }
+
         // the key page link as a QR code, only while curseforge is picked and has no key
         const bool showKeyQr = state.settingsModSource == ModSource::CurseForge && state.settingsCurseForgeKeyHint.empty();
         const float keyQrSize = 170.0f;
@@ -852,6 +860,48 @@ private:
                 D2D1::RectF(L_, B_ - 92.0f, R_, B_ - 56.0f), accent_);
         }
         DrawFooter(Tr(L"Press B or select Back to return to the launcher."));
+    }
+
+    void DrawWipeConfirm(const AuthUiState& state) {
+        const bool last = state.wipeStage >= 1;
+
+        FillCircle(L_ + 25.0f, T_ + 25.0f, 25.0f, dangerSoft_);
+        DrawIcon(L"\uE74D", D2D1::RectF(L_, T_ - 2.0f, L_ + 50.0f, T_ + 48.0f), danger_);
+        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"), titleFormat_.Get(),
+            D2D1::RectF(L_ + 70.0f, T_ - 4.0f, R_, T_ + 54.0f), text_);
+
+        float y = T_ + 90.0f;
+        const D2D1_RECT_F box = D2D1::RectF(L_, y, R_, y + (last ? 250.0f : 420.0f));
+        FillRound(box, surface_, 16.0f);
+        FillRound(D2D1::RectF(box.left, box.top + 20.0f, box.left + 4.0f, box.bottom - 20.0f), danger_, 2.0f);
+
+        const std::wstring size = state.wipeBytes == 0
+            ? std::wstring(Tr(L"nothing measurable"))
+            : [&]() {
+                wchar_t buf[64];
+                const double gb = static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0 * 1024.0);
+                if (gb >= 1.0) swprintf_s(buf, L"%.1f GB", gb);
+                else swprintf_s(buf, L"%.0f MB", static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0));
+                return std::wstring(buf);
+            }();
+
+        const std::wstring body = last
+            ? TrFormat(L"{0} will be deleted from this console right now. Your worlds and screenshots are included, and they cannot be recovered. Export anything you want to keep from Remote Files first.\n\nYou will be signed out and the launcher will download everything again the next time you play.", { size })
+            : std::wstring(Tr(L"This clears the launcher's storage on this console:\n\n  All profiles and their mods\n  All worlds, screenshots and game settings\n  Downloaded Minecraft files, Java and loaders\n  Launcher settings, themes and languages you added\n  Your saved Microsoft sign in\n\nYour Microsoft account, your Minecraft purchase and the launcher itself are not touched."));
+        DrawFlow(body.c_str(), leadFormat_.Get(), box.left + 30.0f, box.top + 24.0f,
+            box.right - box.left - 60.0f, box.bottom - box.top - 48.0f, text_);
+
+        const float btnH = 64.0f;
+        const float btnY = box.bottom + 32.0f;
+        const float btnW = (R_ - L_ - 20.0f) / 2.0f;
+        const D2D1_RECT_F cancel = D2D1::RectF(L_, btnY, L_ + btnW, btnY + btnH);
+        const D2D1_RECT_F go = D2D1::RectF(L_ + btnW + 20.0f, btnY, R_, btnY + btnH);
+        DrawButton(cancel, nullptr, last ? Tr(L"Keep my data") : Tr(L"Cancel"), state.wipeSelected == 0, ButtonKind::Primary);
+        DrawButton(go, nullptr, last ? Tr(L"Delete everything now") : Tr(L"Continue"), state.wipeSelected == 1, ButtonKind::Danger);
+        RegisterHit(launchhit::kWipeButtonBase, cancel);
+        RegisterHit(launchhit::kWipeButtonBase + 1, go);
+
+        DrawFooter(Tr(L"Press B or Escape to cancel."));
     }
 
     void DrawCrash(const AuthUiState& state) {

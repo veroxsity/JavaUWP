@@ -16,6 +16,7 @@
 #include "telemetry.h"
 #include "update_check.h"
 
+#include <atomic>
 #include <chrono>
 #include <random>
 #include <thread>
@@ -601,8 +602,126 @@ static void ShowChangelogScreen(
     WriteLog(L"Changelog closed");
 }
 
-static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
-    constexpr int kSettingsRows = 6;
+static bool ConfirmWipe(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
+    state.showSettings = false;
+    state.showWipeConfirm = true;
+    state.wipeStage = 0;
+    state.wipeSelected = 0;
+    state.wipeBytes = DirectoryTreeBytes(GetLocalStateDir());
+
+    bool leftWas = false;
+    bool rightWas = false;
+    bool selectWas = true;
+    bool backWas = true;
+    bool confirmed = false;
+
+    while (true) {
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+
+        LauncherMouse& mouse = LauncherMouseInstance();
+        int clicked = -1;
+        bool clickedBack = false;
+        if (mouse.Visible() && mouse.TakeClick()) {
+            const int hit = renderer->HitTest(mouse.X(), mouse.Y());
+            if (hit == launchhit::kBack) clickedBack = true;
+            if (hit >= launchhit::kWipeButtonBase && hit < launchhit::kWipeButtonBase + 2) {
+                clicked = hit - launchhit::kWipeButtonBase;
+            }
+        }
+
+        const bool leftDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Left,
+            ABI::Windows::System::VirtualKey_GamepadDPadLeft,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickLeft
+        });
+        const bool rightDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Right,
+            ABI::Windows::System::VirtualKey_GamepadDPadRight,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickRight
+        });
+        const bool selectDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Enter,
+            ABI::Windows::System::VirtualKey_Space,
+            ABI::Windows::System::VirtualKey_GamepadA
+        });
+        const bool backDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Escape,
+            ABI::Windows::System::VirtualKey_GamepadB
+        });
+
+        if (leftDown && !leftWas) state.wipeSelected = 0;
+        if (rightDown && !rightWas) state.wipeSelected = 1;
+
+        if ((backDown && !backWas) || clickedBack) break;
+
+        const int pressed = clicked >= 0 ? clicked : ((selectDown && !selectWas) ? state.wipeSelected : -1);
+        if (pressed == 0) break;
+        if (pressed == 1) {
+            if (state.wipeStage == 0) {
+                state.wipeStage = 1;
+                state.wipeSelected = 0;
+            } else {
+                confirmed = true;
+                break;
+            }
+        }
+
+        leftWas = leftDown;
+        rightWas = rightDown;
+        selectWas = selectDown;
+        backWas = backDown;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+
+    state.showWipeConfirm = false;
+    state.showSettings = true;
+    return confirmed;
+}
+
+static bool WipeEverything(AuthScreenRenderer* renderer, AuthUiState& state) {
+    WriteLog(L"Delete everything confirmed");
+    StopRemoteFileServer();
+    state.showSettings = false;
+    state.showMainMenu = false;
+    state.status = Tr(L"Deleting everything");
+    state.detail = Tr(L"Please keep the launcher open. This can take a few minutes.");
+    state.progress = 0.0f;
+    state.isError = false;
+
+    const std::wstring root = GetLocalStateDir();
+    std::atomic<bool> done{ false };
+    std::atomic<int> failed{ 0 };
+    std::thread worker([&]() {
+        failed = root.empty() ? -1 : DeleteDirectoryContents(root);
+        done = true;
+    });
+    while (!done.load()) {
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    worker.join();
+
+    ClearRefreshToken();
+    state.progress = 1.0f;
+    if (failed.load() != 0) {
+        state.isError = true;
+        state.status = Tr(L"Some files could not be deleted");
+        state.detail = Tr(L"Close and reopen the launcher, then try again.");
+    } else {
+        state.status = Tr(L"Everything was deleted");
+        state.detail = L"";
+    }
+    RenderAuth(renderer, state);
+    SleepWithAuthUi(renderer, state, 2500);
+    state.isError = false;
+    return true;
+}
+
+static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
+    constexpr int kSettingsRows = 7;
+    bool wiped = false;
     WriteLog(L"Settings page opened");
 
     state.showMainMenu = false;
@@ -739,6 +858,15 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
                 ? Tr(L"No other languages are installed yet.")
                 : (saved ? Tr(L"Language changed.") : Tr(L"The language was changed but could not be saved."));
             state.settingsThemeName = themes::CurrentName();
+        } else if (pressed == 6) {
+            if (RemoteFileImportRunning()) {
+                state.settingsNote = Tr(L"A file import is still running. Wait for it to finish first.");
+            } else if (ConfirmWipe(window, renderer, state)) {
+                wiped = WipeEverything(renderer, state);
+                break;
+            } else {
+                state.settingsNote.clear();
+            }
         } else if (pressed == 5) {
             const std::vector<themes::Theme> all = themes::Themes();
             const std::wstring current = themes::CurrentId();
@@ -766,6 +894,7 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
         : Tr(L"Crash reporting is off");
     state.detail = L"";
     WriteLog(L"Settings page closed");
+    return wiped;
 }
 
 static bool g_raccoonVisited = false;
@@ -907,7 +1036,10 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 ShowRemoteFilesPage(window, renderer, state, runtimeRoot);
             } else if (selected == 3) {
                 WriteLog(L"Main menu: Settings selected");
-                ShowSettingsPage(window, renderer, state);
+                if (ShowSettingsPage(window, renderer, state)) {
+                    StopRemoteFileServer();
+                    return MainMenuAction::SignOut;
+                }
             } else if (selected == 4) {
                 WriteLog(L"Main menu: What's new selected");
                 ShowChangelogScreen(window, renderer, state, nullptr);

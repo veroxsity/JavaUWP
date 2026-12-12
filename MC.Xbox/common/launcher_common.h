@@ -54,6 +54,8 @@ std::wstring CrashReportsDir(const std::wstring& runtimeRoot);
 std::wstring CrashTimestampForFileName();
 
 bool DeleteDirectoryTree(const std::wstring& path);
+unsigned long long DirectoryTreeBytes(const std::wstring& path);
+int DeleteDirectoryContents(const std::wstring& path);
 bool MovePathIfExists(const std::wstring& source, const std::wstring& dest, bool replaceExisting = true);
 bool CopyDirectoryTree(const std::wstring& source, const std::wstring& dest);
 

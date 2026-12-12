@@ -467,6 +467,51 @@ bool DeleteDirectoryTree(const std::wstring& path) {
     return DeleteDirectoryTreeExtended(ExtendedPath(path));
 }
 
+static unsigned long long DirectoryBytesExtended(const std::wstring& path) {
+    unsigned long long total = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((path + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+                total += DirectoryBytesExtended(path + L"\\" + fd.cFileName);
+            }
+        } else {
+            total += (static_cast<unsigned long long>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return total;
+}
+
+unsigned long long DirectoryTreeBytes(const std::wstring& path) {
+    if (path.empty() || path.size() < 4) return 0;
+    return DirectoryBytesExtended(ExtendedPath(path));
+}
+
+int DeleteDirectoryContents(const std::wstring& path) {
+    if (path.empty() || path.size() < 4) return -1;
+    const std::wstring root = ExtendedPath(path);
+    int failed = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        const std::wstring child = root + L"\\" + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!DeleteDirectoryTreeExtended(child)) ++failed;
+        } else {
+            SetFileAttributesW(child.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (!DeleteFileW(child.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) ++failed;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return failed;
+}
+
 bool MovePathIfExists(const std::wstring& source, const std::wstring& dest, bool replaceExisting) {
     if (source.empty() || dest.empty()) return false;
     if (GetFileAttributesW(source.c_str()) == INVALID_FILE_ATTRIBUTES) return false;

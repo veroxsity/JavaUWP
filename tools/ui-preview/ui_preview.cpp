@@ -584,6 +584,26 @@ std::vector<Scene> Scenes() {
         state.settingsSelected = 2;
         return state;
     } });
+    scenes.push_back({ L"focus-settings-delete", [] {
+        AuthUiState state = Settings(true, ModSource::Modrinth, L"", L"", true);
+        state.settingsSelected = 6;
+        return state;
+    } });
+    scenes.push_back({ L"wipe-confirm-first", [] {
+        AuthUiState state;
+        state.showWipeConfirm = true;
+        state.wipeStage = 0;
+        state.wipeBytes = 14ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        return state;
+    } });
+    scenes.push_back({ L"wipe-confirm-final", [] {
+        AuthUiState state;
+        state.showWipeConfirm = true;
+        state.wipeStage = 1;
+        state.wipeSelected = 1;
+        state.wipeBytes = 14ull * 1024 * 1024 * 1024 + 300ull * 1024 * 1024;
+        return state;
+    } });
     scenes.push_back({ L"focus-profile-grid", [] {
         AuthUiState state = ProfilePage(L"survival", L"Survival", 8);
         state.activeProfileId = L"survival";

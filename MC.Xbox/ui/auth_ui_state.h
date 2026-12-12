@@ -126,6 +126,11 @@ struct AuthUiState {
     std::wstring settingsNote;
     ModSource settingsModSource = ModSource::Modrinth;
     std::wstring settingsCurseForgeKeyHint;
+
+    bool showWipeConfirm = false;
+    int wipeStage = 0;
+    int wipeSelected = 0;
+    unsigned long long wipeBytes = 0;
 };
 
 namespace profilefocus {

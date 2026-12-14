@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <condition_variable>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -861,11 +862,17 @@ bool EnsureRuntimeDownloads(
     std::wstring failureDetail;
     int activeWorkers = static_cast<int>(workersToStart);
 
+    std::condition_variable changed;
+    bool paused=false;
+    unsigned long long received=0;
+    using Clock=std::chrono::steady_clock;
+    auto nextRead=Clock::now();
     auto workerProc = [&]() {
         for (;;) {
             size_t entryIndex = 0;
             {
-                std::lock_guard<std::mutex> lock(stateMutex);
+                std::unique_lock<std::mutex> lock(stateMutex);
+                changed.wait(lock,[&]{return !paused || failed;});
                 if (failed || nextMissing >= missing.size()) {
                     break;
                 }
@@ -883,12 +890,23 @@ bool EnsureRuntimeDownloads(
                 WriteLogF(L"Downloading [%zu/%zu] %s", entryIndex + 1, entries.size(), entry.relativePath.c_str());
             }
 
+            unsigned long long lastRead=0;
             auto progressCallback = [&](unsigned long long fileBytesRead) {
                 const unsigned long long cappedFileBytes = entry.size > 0
                     ? std::min<unsigned long long>(fileBytesRead, entry.size)
                     : fileBytesRead;
-                std::lock_guard<std::mutex> lock(stateMutex);
+                std::unique_lock<std::mutex> lock(stateMutex);
+                auto delta=fileBytesRead-lastRead;
+                lastRead=fileBytesRead;
+                received+=delta;
                 inProgressBytes[entryIndex] = cappedFileBytes;
+                if(options.bytesPerSecond && !failed) {
+                    nextRead=(std::max)(nextRead,Clock::now())+
+                        std::chrono::microseconds(delta*1000000ull/options.bytesPerSecond);
+                    auto deadline=nextRead;
+                    changed.wait_until(lock,deadline,[&]{return failed;});
+                }
+                changed.wait(lock,[&]{return !paused || failed;});
             };
 
             bool downloadedOk = false;
@@ -912,6 +930,7 @@ bool EnsureRuntimeDownloads(
                     std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
                 }
 
+                lastRead=0;
                 if (DownloadUrlToFile(entry.url, tempPath, progressCallback)) {
                     downloadedOk = true;
                     break;
@@ -970,6 +989,7 @@ bool EnsureRuntimeDownloads(
         {
             std::lock_guard<std::mutex> lock(stateMutex);
             --activeWorkers;
+            changed.notify_all();
         }
     };
 
@@ -985,6 +1005,8 @@ bool EnsureRuntimeDownloads(
         std::wstring failureStatusSnapshot;
         std::wstring failureDetailSnapshot;
         size_t verifiedSnapshot = 0;
+        std::wstring queuedFile;
+        unsigned long long receivedSnapshot=0;
         unsigned long long bytesSnapshot = 0;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
@@ -993,12 +1015,21 @@ bool EnsureRuntimeDownloads(
             failureStatusSnapshot = failureStatus;
             failureDetailSnapshot = failureDetail;
             verifiedSnapshot = verified;
+            if(nextMissing<missing.size()) queuedFile=GetFileName(entries[missing[nextMissing]].relativePath);
+            receivedSnapshot=received;
             bytesSnapshot = completedBytes;
             for (unsigned long long bytes : inProgressBytes) {
                 bytesSnapshot += bytes;
             }
         }
 
+        if(options.transfer) {
+            bool hold=options.transfer(receivedSnapshot,totalBytes>(bytesSnapshot)?totalBytes-bytesSnapshot:0,
+                static_cast<unsigned>(entries.size()-verifiedSnapshot),queuedFile);
+            std::lock_guard<std::mutex> lock(stateMutex);
+            paused=hold && !failed && !done;
+            if(!paused) changed.notify_all();
+        }
         if (progress) {
             const float ratio = totalBytes > 0
                 ? static_cast<float>(static_cast<double>(bytesSnapshot) / static_cast<double>(totalBytes))

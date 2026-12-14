@@ -1,4 +1,5 @@
 #include "launcher_ui.h"
+#include "dashboard_data.h"
 
 #include "mod_source.h"
 
@@ -897,6 +898,8 @@ static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
     return wiped;
 }
 
+#include "dashboard_input.inl"
+
 static bool g_raccoonVisited = false;
 constexpr ULONGLONG kRaccoonIdleMs = 20000;
 
@@ -922,19 +925,20 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     state.showMainMenu = true;
     state.status = TrFormat(L"Signed in as {0}", { a2w(authConfig.username.c_str()) });
     EnsureProfilesInitialized(runtimeRoot);
-    {
-        const std::wstring activeId = GetActiveProfileId(runtimeRoot);
-        const Profile activeProfile = GetProfileById(runtimeRoot, activeId);
-        const LaunchTarget activeTarget = ResolveProfileTarget(runtimeRoot, activeProfile);
-        state.detail = TrFormat(L"Active profile: {0} - {1}", { activeProfile.name, TargetProfileText(activeTarget) });
-    }
-
+    auto& h=state.hub;
+    h.user=a2w(authConfig.username.c_str());
+    bandit::LoadActivity(h,runtimeRoot);
+    bandit::LoadOptions(h,runtimeRoot);
+    bool leftWas=false,rightWas=false,cycleWas=false,switchWas=false;
+    ULONGLONG noticeUntil=0;
     int selected = 0;
     bool upWasDown = false;
     bool downWasDown = false;
     bool selectWasDown = false;
 
     ShowCrashScreen(window, renderer, state);
+    if(GetFileAttributesW(bandit::Data(runtimeRoot,L"dashboard.txt").c_str())==INVALID_FILE_ATTRIBUTES)
+        OpenDashboard(window,renderer,state,runtimeRoot,bandit::Welcome);
 
     float previousMouseX = -1;
     float previousMouseY = -1;
@@ -973,11 +977,13 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 selected = hovered;
             }
         }
+        if(now>=noticeUntil) h.note.clear();
         state.selectedMenuIndex = selected;
         state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
         {
             std::wstring newest;
             state.updateAvailable = updates::NewerAvailable(newest);
+            h.newest=newest;
             updates::Offer offer;
             if (updates::TakeOffer(offer)) {
                 ShowChangelogScreen(window, renderer, state, &offer);
@@ -1003,7 +1009,20 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             ABI::Windows::System::VirtualKey_GamepadA
         });
 
-        if (upDown || downDown || selectDown || mouseMoved || mouseClicked) {
+        using namespace ABI::Windows::System;
+        bool left=AnyVirtualKeyDown(window,{VirtualKey_Left,VirtualKey_GamepadDPadLeft,VirtualKey_GamepadLeftThumbstickLeft});
+        bool right=AnyVirtualKeyDown(window,{VirtualKey_Right,VirtualKey_GamepadDPadRight,VirtualKey_GamepadLeftThumbstickRight});
+        bool showSwitcher=AnyVirtualKeyDown(window,{VirtualKey_GamepadX,VirtualKey_P});
+        bool context=mouse.TakeContext();
+        if(((showSwitcher && !switchWas) || context) && !h.profiles.empty()) {
+            switchWas=showSwitcher;
+            OpenDashboard(window,renderer,state,runtimeRoot,bandit::Switcher);
+            lastInputAt=GetTickCount64();
+            continue;
+        }
+        switchWas=showSwitcher;
+        bool cycle=AnyVirtualKeyDown(window,{VirtualKey_GamepadY,VirtualKey_Y});
+        if (upDown || downDown || selectDown || mouseMoved || mouseClicked || left || right || cycle) {
             lastInputAt = now;
         }
         if (raccoonDue && !g_raccoonVisited && now - lastInputAt > kRaccoonIdleMs) {
@@ -1013,53 +1032,77 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             WriteLog(L"Main menu: the raccoon is visiting");
         }
 
-        if (upDown && !upWasDown) {
-            selected = (selected + kMainMenuItems - 1) % kMainMenuItems;
-            state.detail = L"";
+        int dx=(right && !rightWas)-(left && !leftWas);
+        int dy=(downDown && !downWasDown)-(upDown && !upWasDown);
+        if(dx || dy) selected=bandit::MoveHome(selected,dx,dx?0:dy,(std::min)(3,int(h.recent.size())));
+        leftWas=left; rightWas=right;
+        auto changeProfile=[&](const std::wstring& id) {
+            if(!RemoteFileImportRunning() && SetActiveProfileId(runtimeRoot,id)) {
+                bandit::LoadActivity(h,runtimeRoot);
+                h.note=TrFormat(L"Selected {0}",{h.profile});
+                selected=bandit::Play;
+            } else h.note=Tr(L"Could not change profile.");
+            noticeUntil=GetTickCount64()+2600;
+        };
+        if(cycle && !cycleWas) {
+            auto all=LoadProfiles(runtimeRoot);
+            auto id=GetActiveProfileId(runtimeRoot);
+            for(size_t i=0;i<all.size();++i) if(all[i].id==id) {changeProfile(all[(i+1)%all.size()].id); break;}
         }
-        if (downDown && !downWasDown) {
-            selected = (selected + 1) % kMainMenuItems;
-            state.detail = L"";
-        }
+        cycleWas=cycle;
         if ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0)) {
-            if (selected == 0) {
+            if (selected == bandit::Play) {
                 WriteLog(L"Main menu: Play selected");
                 StopRemoteFileServer();
                 return MainMenuAction::Play;
             }
-            if (selected == 1) {
+            if (selected == bandit::Mods) {
                 WriteLog(L"Main menu: Mods selected");
                 ShowModsPage(window, renderer, state, runtimeRoot);
                 state.detail = Tr(L"Browse installed, popular, and latest Fabric mods.");
-            } else if (selected == 2) {
+            } else if (selected == bandit::Files) {
                 WriteLog(L"Main menu: Remote files selected");
                 ShowRemoteFilesPage(window, renderer, state, runtimeRoot);
-            } else if (selected == 3) {
+            } else if (selected == bandit::Settings) {
                 WriteLog(L"Main menu: Settings selected");
                 if (ShowSettingsPage(window, renderer, state)) {
                     StopRemoteFileServer();
                     return MainMenuAction::SignOut;
                 }
-            } else if (selected == 4) {
+            } else if (selected == bandit::News) {
                 WriteLog(L"Main menu: What's new selected");
                 ShowChangelogScreen(window, renderer, state, nullptr);
-            } else if (selected == 5) {
-                WriteLog(L"Main menu: Repair downloads selected");
-                StopRemoteFileServer();
-                state.status = Tr(L"Repairing downloaded files");
-                state.detail = Tr(L"Downloaded Minecraft files will be rechecked");
-                RenderAuth(renderer, state);
-                SleepWithAuthUi(renderer, state, 350);
-                return MainMenuAction::RepairDownloads;
+            } else if(selected>=bandit::Recent1) {
+                size_t index=selected-bandit::Recent1;
+                if(index<h.recent.size()) {
+                    auto id=h.recent[index].id;
+                    changeProfile(id);
+                }
+            } else if(selected!=bandit::Logout) {
+                auto page=selected==bandit::Stats?bandit::Activity:selected==bandit::Looks?bandit::Style:
+                    selected==bandit::Space?bandit::Storage:bandit::Downloads;
+                auto result=OpenDashboard(window,renderer,state,runtimeRoot,page);
+                storageCheckedAt=0;
+                if(result!=DashboardExit::Back) {
+                    StopRemoteFileServer();
+                    return result==DashboardExit::Wiped?MainMenuAction::SignOut:MainMenuAction::RepairDownloads;
+                }
             } else {
                 WriteLog(L"Main menu: Sign out selected");
                 StopRemoteFileServer();
+                state.showMainMenu=false;
                 state.status = Tr(L"Signing out");
                 state.detail = Tr(L"Clearing saved Microsoft session");
                 RenderAuth(renderer, state);
                 SleepWithAuthUi(renderer, state, 350);
                 return MainMenuAction::SignOut;
             }
+            if(selected==bandit::Mods || selected==bandit::Files || selected==bandit::Settings) {
+                if(selected==bandit::Files) {themes::Reload(); renderer->ResetHomeImages();}
+                bandit::LoadActivity(h,runtimeRoot);
+                bandit::LoadOptions(h,runtimeRoot);
+            }
+            mouse.TakeContext();
             lastInputAt = GetTickCount64();
         }
 

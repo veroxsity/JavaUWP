@@ -33,6 +33,8 @@
 #include "profiles.h"
 #include "auth_screen.h"
 #include "launcher_ui.h"
+#include "dashboard_data.h"
+#include "launcher_mouse.h"
 #include "web_relay_server.h"
 #include "remote_file_server.h"
 #include "app_globals.h"
@@ -694,6 +696,8 @@ public:
             }
 
             AuthUiState downloadState;
+            auto& transfer=downloadState.hub;
+            bandit::LoadOptions(transfer,exeDir);
             const std::wstring manifestPath = versionInfo.manifestPath.empty()
                 ? (packageDir + L"\\download_manifest.tsv")
                 : versionInfo.manifestPath;
@@ -711,7 +715,37 @@ public:
                 ++downloadAttempt;
                 DownloadOptions downloadOptions;
                 downloadOptions.forceRepair = repairDownloads && downloadAttempt == 1;
-                downloadOptions.workerCount = 6;
+                downloadOptions.workerCount=transfer.workers;
+                downloadOptions.bytesPerSecond=transfer.limit ? (1048576ull << (transfer.limit-1)) : 0;
+                transfer.paused=false;
+                transfer.samples.clear();
+                transfer.speed=0;
+                bool wasDown=true;
+                ULONGLONG sampled=0, previous=0, transferred=0;
+                downloadOptions.transfer=[&](ULONGLONG received,ULONGLONG remaining,unsigned pending,const std::wstring& nextFile) {
+                    transfer.nextFile=nextFile.empty()?L"":TrFormat(L"Next   /   {0}",{nextFile});
+                    transferred=received;
+                    if(!downloadRenderer) return false;
+                    using namespace ABI::Windows::System;
+                    bool down=AnyVirtualKeyDown(g_authWindow.Get(),{VirtualKey_GamepadA,VirtualKey_Space,VirtualKey_Enter});
+                    auto& mouse=LauncherMouseInstance();
+                    bool click=mouse.Visible() && mouse.TakeClick() && downloadRenderer->HitTest(mouse.X(),mouse.Y())==9000;
+                    if((down && !wasDown) || click) transfer.paused=!transfer.paused;
+                    wasDown=down;
+                    transfer.page=bandit::Transfer;
+                    transfer.pending=pending;
+                    transfer.remaining=remaining;
+                    auto now=GetTickCount64();
+                    if(!sampled) sampled=now;
+                    if(now-sampled>=500) {
+                        transfer.speed=(received-previous)*1000/(now-sampled);
+                        previous=received;
+                        sampled=now;
+                        if(transfer.samples.size()==48) transfer.samples.erase(transfer.samples.begin());
+                        transfer.samples.push_back(transfer.speed);
+                    }
+                    return transfer.paused;
+                };
 
                 if (EnsureRuntimeDownloads(
                     manifestPath,
@@ -723,9 +757,13 @@ public:
                         RenderPreparationProgress(downloadRenderer, downloadState, status, detail, progress);
                     },
                     downloadOptions)) {
+                    transfer.page=bandit::Home;
+                    if(transferred) bandit::RecordTransfer(transfer,exeDir,versionInfo.minecraftVersion,transferred);
+                    RenderPreparationProgress(downloadRenderer,downloadState,Tr(L"Download complete"),Tr(L"Launching Minecraft"),1.f);
                     break;
                 }
 
+                transfer.page=bandit::Home;
                 WriteLogF(L"Runtime download/bootstrap failed attempt=%d; retrying", downloadAttempt);
                 RenderPreparationProgress(
                     downloadRenderer,
@@ -893,6 +931,7 @@ public:
             launchLogPaths,
             loaderLabel,
             [&](LaunchProgressCallback progress) {
+                bandit::Session activity(exeDir,activeProfile);
                 return RunEmbeddedMinecraft(
                     exeDir,
                     packageDir,

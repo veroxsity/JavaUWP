@@ -45,7 +45,7 @@ try {
         /std:c++17 /EHsc /W3 /D_UNICODE /DUNICODE /D_WIN32_WINNT=0x0A00 /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS /DMINIZ_NO_STDIO /DMINIZ_NO_TIME `
         /I. /Icommon /Inet /Iauth /Iui /Imods /Iprofiles /Ilaunch /Ilaunch\loaders /Itelemetry /I..\mouse_support `
         /Fo"$work\\" /Fe"$work\ui_preview.exe" `
-        /link d2d1.lib dwrite.lib d3d11.lib dxgi.lib windowscodecs.lib ole32.lib shell32.lib runtimeobject.lib windowsapp.lib
+        /link d2d1.lib dxguid.lib dwrite.lib d3d11.lib dxgi.lib windowscodecs.lib ole32.lib shell32.lib runtimeobject.lib windowsapp.lib
     if ($LASTEXITCODE -ne 0) { throw "ui preview build failed" }
 }
 finally {

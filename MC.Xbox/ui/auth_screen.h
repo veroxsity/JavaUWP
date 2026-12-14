@@ -11,6 +11,7 @@
 #include "themes.h"
 
 #include <d2d1_1.h>
+#include <d2d1effects.h>
 #include <dwrite.h>
 #include <d3d11_1.h>
 #include <dxgi1_3.h>
@@ -194,11 +195,17 @@ public:
         mainMenuRectCount_ = 0;
         hitRegions_.clear();
         BeginPaint();
+        if (state.hub.accent) {
+            pal_.accent = bandit::Accent(state.hub.accent, pal_.accent);
+            accent_ = MakeBrush(pal_.accent);
+            accentSoft_ = MakeBrush(pal_.accent, 0.16f);
+        }
 
         d2dContext_->BeginDraw();
         d2dContext_->Clear(D2D1::ColorF(pal_.bg));
 
-        if (state.showModsPage) {
+        if (state.hub.page != bandit::Home) DrawDashboard(state);
+        else if (state.showModsPage) {
             if (state.modsDetailOpen) DrawModDetail(state);
             else if (state.modsProfileOpen) DrawProfile(state);
             else DrawModsBrowser(state);
@@ -461,7 +468,7 @@ private:
     }
 
     void DrawIconTile(const std::wstring& path, D2D1_RECT_F rect, float radius, const wchar_t* fallbackGlyph, float opacity = 1.0f) {
-        ComPtr<ID2D1Bitmap1> icon = GetCachedBitmap(path);
+        ComPtr<ID2D1Bitmap1> icon = path.empty() ? ComPtr<ID2D1Bitmap1>{} : GetCachedBitmap(path);
         if (icon) {
             DrawBitmapCover(icon.Get(), rect, opacity, 1.0f, 0.0f, 0.0f);
             StrokeRound(rect, line_, radius, 1.0f);
@@ -471,54 +478,7 @@ private:
         }
     }
 
-    void DrawMainMenu(const AuthUiState& state) {
-        const D2D1_RECT_F full = D2D1::RectF(0.0f, 0.0f, width_, height_);
-        DrawScreenshots(full);
-        FillGradient(D2D1::RectF(0.0f, 0.0f, width_ * 0.80f, height_), pal_.bg, 0.96f, 0.0f, false, 0.42f, 0.86f);
-        FillGradient(D2D1::RectF(0.0f, height_ * 0.72f, width_, height_), pal_.bg, 0.0f, 0.55f, true);
-
-        const float menuRight = L_ + 520.0f;
-        DrawBrand(L"BANDIT LAUNCHER", muted_);
-
-        DrawText(state.title.c_str(), displayFormat_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 64.0f, R_ - 200.0f, T_ + 148.0f), text_);
-
-        float infoY = T_ + 158.0f;
-        if (!state.status.empty()) {
-            infoY += DrawFlow(state.status.c_str(), leadFormat_.Get(), L_, infoY, menuRight - L_ + 160.0f, 68.0f,
-                state.isError ? danger_ : text_) + 4.0f;
-        }
-        if (!state.detail.empty()) {
-            DrawFlow(state.detail.c_str(), smallFormat_.Get(), L_, infoY, menuRight - L_ + 160.0f, 60.0f, muted_);
-        }
-
-        const wchar_t* labels[] = {
-            Tr(L"Play"), Tr(L"Mods"), Tr(L"Remote Files"), Tr(L"Settings"),
-            state.updateAvailable ? Tr(L"Update available") : Tr(L"What's new"),
-            Tr(L"Repair downloads"), Tr(L"Sign out") };
-        const wchar_t* menuIcons[] = { L"\uE768", L"\uE74C", L"\uE838", L"\uE713", L"\uE946", L"\uE72C", L"\uE7E8" };
-
-        float y = T_ + 276.0f;
-        for (int i = 0; i < kMainMenuItems; ++i) {
-            const bool play = i == 0;
-            const float h = play ? 84.0f : 62.0f;
-            const D2D1_RECT_F row = D2D1::RectF(L_, y, menuRight, y + h);
-            mainMenuRects_[i] = row;
-            const bool sel = i == state.selectedMenuIndex;
-            if (play && !sel) {
-                FillRound(row, accentSoft_, 12.0f);
-            }
-            DrawRow(row, menuIcons[i], labels[i], sel, false, false, play, play ? accent_ : nullptr);
-            if (i == 4 && state.updateAvailable) {
-                FillCircle(row.right - 30.0f, (row.top + row.bottom) * 0.5f, 7.0f, sel ? onLight_ : accent_);
-            }
-            y += h + (play ? 14.0f : 4.0f);
-        }
-        mainMenuRectCount_ = kMainMenuItems;
-
-        if (state.storageTotalBytes > 0) {
-            DrawStorage(state.storageUsedBytes, state.storageTotalBytes, menuRight);
-        }
-    }
+    #include "dashboard_draw.inl"
 
     static std::wstring StorageSizeText(unsigned long long bytes) {
         const double gb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
@@ -1589,6 +1549,7 @@ private:
     ComPtr<IDXGISwapChain1> swapChain_;
     ComPtr<ID2D1Factory1> d2dFactory_;
 public:
+    void ResetHomeImages() { bitmapCache_.clear(); }
     bool NeedsRecovery() const { return deviceRecoveryNeeded_ || !targetBitmap_; }
     float Width() const { return width_; }
     float Height() const { return height_; }
@@ -1630,6 +1591,7 @@ private:
     ComPtr<IDWriteTextFormat> pillFormat_;
     ComPtr<IDWriteTextFormat> iconFormat_;
     ComPtr<IDWriteTextFormat> iconLgFormat_;
+    ComPtr<IDWriteTextFormat> heroFormat_;
     ComPtr<IDWriteTextFormat> displayFormat_;
     ComPtr<IDWriteTextFormat> headlineFormat_;
     ComPtr<IDWriteTextFormat> leadFormat_;
@@ -1910,6 +1872,7 @@ private:
         MakeFormat(monoFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 19.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
         MakeFormat(monoLargeFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 36.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
 
+        MakeFormat(heroFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_BOLD, 76.0f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(displayFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_LIGHT, 62.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(titleFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(headlineFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
@@ -2029,6 +1992,9 @@ private:
             return false;
         }
 
+        UINT pixelsX=0,pixelsY=0;
+        if(FAILED(frame->GetSize(&pixelsX,&pixelsY)) || !pixelsX || !pixelsY ||
+           pixelsX>8192 || pixelsY>8192 || static_cast<UINT64>(pixelsX)*pixelsY>16777216) return false;
         ComPtr<IWICFormatConverter> converter;
         hr = wicFactory_->CreateFormatConverter(converter.GetAddressOf());
         if (FAILED(hr)) {
@@ -2079,7 +2045,7 @@ private:
     }
 
 
-    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY) {
+    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY, int blur=0) {
         if (!bitmap) return;
 
         const D2D1_SIZE_F size = bitmap->GetSize();
@@ -2115,10 +2081,41 @@ private:
             centerX + cropW * 0.5f,
             centerY + cropH * 0.5f);
 
+        if(blur) {
+            ComPtr<ID2D1Effect> filter;
+            if(SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1GaussianBlur,filter.GetAddressOf()))) {
+                filter->SetInput(0,bitmap);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,blur*3.f);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE,D2D1_BORDER_MODE_HARD);
+                ComPtr<ID2D1Effect> fade;
+                if(SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1ColorMatrix,fade.GetAddressOf()))) {
+                    fade->SetInputEffect(0,filter.Get());
+                    fade->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
+                        D2D1::Matrix5x4F(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,opacity, 0,0,0,0));
+                    D2D1_MATRIX_3X2_F saved;
+                    d2dContext_->GetTransform(&saved);
+                    auto transform=D2D1::Matrix3x2F::Scale(destW/cropW,destH/cropH) *
+                        D2D1::Matrix3x2F::Translation(rect.left,rect.top);
+                    d2dContext_->SetTransform(transform*saved);
+                    d2dContext_->DrawImage(fade.Get(),D2D1::Point2F(0,0),source);
+                    d2dContext_->SetTransform(saved);
+                    return;
+                }
+            }
+        }
         d2dContext_->DrawBitmap(bitmap, rect, opacity, D2D1_INTERPOLATION_MODE_LINEAR, source);
     }
 
-    void DrawScreenshots(D2D1_RECT_F rect) {
+    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur=0, const std::wstring& customPath={}) {
+        if (wallpaper == 2) return;
+        if (wallpaper == 3 || wallpaper == 4) {
+            auto custom = GetCachedBitmap(customPath);
+            if (custom) {
+                float drift=wallpaper==4 ? sinf(float(Now()%36000)*0.000174532925f) : 0.f;
+                DrawBitmapCover(custom.Get(), rect, 1, wallpaper==4?1.08f:1.f, drift, 0,blur);
+                return;
+            }
+        }
         const ULONGLONG nowMs = Now();
         if (screenshotPaths_.empty() || nowMs - screenshotsScanTick_ > 10000) {
             ScanScreenshots();
@@ -2129,7 +2126,7 @@ private:
         const int total = static_cast<int>(screenshotPaths_.size());
         const double now = nowMs / 1000.0;
         const double hold = 6.0;
-        const double t = now / hold;
+        const double t = wallpaper == 1 ? 0.0 : now / hold;
         const long long base = static_cast<long long>(floor(t));
         const int idx = static_cast<int>(((base % total) + total) % total);
         const int nextIdx = (idx + 1) % total;
@@ -2138,10 +2135,10 @@ private:
         const float easedFade = static_cast<float>(fade * fade * (3.0 - 2.0 * fade));
 
         ComPtr<ID2D1Bitmap1> cur = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(idx)]);
-        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f);
+        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f,blur);
         if (easedFade > 0.0f && total > 1) {
             ComPtr<ID2D1Bitmap1> nxt = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(nextIdx)]);
-            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f);
+            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f,blur);
         }
     }
 

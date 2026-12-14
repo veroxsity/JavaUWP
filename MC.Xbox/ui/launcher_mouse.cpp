@@ -61,6 +61,7 @@ void LauncherMouse::Update(float renderWidth, float renderHeight) {
 
     if (!connected_) {
         seeded_ = false;
+        context_=false;
         clickLatched_ = false;
         prevLeftDown_ = false;
         wheel_ = 0.0f;
@@ -96,6 +97,7 @@ void LauncherMouse::Update(float renderWidth, float renderHeight) {
         wheel_ += static_cast<float>(frame.wheel);
 
         for (int i = 0; i < frame.buttonCount; ++i) {
+            if(frame.buttons[i].button==1 && frame.buttons[i].action!=0) context_=true;
             if (frame.buttons[i].button != 0) {
                 continue;
             }

@@ -15,9 +15,11 @@
 
 constexpr int kModsTargetRowsVisible = 10;
 
-constexpr int kMainMenuItems = 7;
+#include "dashboard.h"
+constexpr int kMainMenuItems = 13;
 
 struct AuthUiState {
+    bandit::Dashboard hub;
     std::wstring title;
     std::wstring userCode;
     std::wstring verificationUri;

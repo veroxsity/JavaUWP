@@ -6,7 +6,10 @@
 
 namespace bandit {
 enum Page { Home, Activity, Style, Storage, Downloads, Transfer, Welcome, Switcher };
-enum Tile { Play, Mods, Files, Settings, News, Network, Logout, Stats, Looks, Space, Recent1, Recent2, Recent3 };
+enum Tile { Play, Mods, Stats, Files, News, Looks, Network, Space, Settings, Logout };
+constexpr int RowLength = 5;
+constexpr int HomeTabHit = 9200;
+constexpr int ManageTabHit = 9201;
 struct Entry {
     std::wstring id, name, target;
     unsigned launches = 0;
@@ -42,23 +45,30 @@ inline unsigned Accent(int index, unsigned fallback) {
 inline std::wstring Rate(int limit) {
     return std::to_wstring(1 << (std::clamp(limit, 1, 7) - 1)) + L" MB/s";
 }
-inline int MoveHome(int item, int dx, int dy, int recent) {
-    const int grid[][4] = {{News, Settings, Logout, -1}, {Play, Mods, Files, Recent1}, {Stats, Looks, Space, Network}};
-    if (item >= Recent1) {
-        if (dx)
-            return Files;
-        if (dy < 0)
-            return item == Recent1 ? Logout : item - 1;
-        return item + 1 < Recent1 + recent ? item + 1 : Network;
-    }
-    for (int y = 0; y < 3; ++y)
-        for (int x = 0; x < 4; ++x) {
-            if (grid[y][x] != item)
-                continue;
-            int row = (y + dy + 3) % 3, count = row == 2 || (row == 1 && recent) ? 4 : 3;
-            int col = dx ? (x + dx + count) % count : (std::min)(x, count - 1);
-            return grid[row][col];
-        }
-    return Play;
+inline int MoveHome(int item, int dx, int dy) {
+    if (dy)
+        return item < RowLength ? Looks : Play;
+    int start = item < RowLength ? 0 : RowLength;
+    return std::clamp(item + dx, start, start + RowLength - 1);
 }
+
+struct PadRepeat {
+    int held = 0;
+    unsigned long long due = 0;
+    int Step(int direction, unsigned long long now) {
+        if (!direction) {
+            held = 0;
+            return 0;
+        }
+        if (direction != held) {
+            held = direction;
+            due = now + 400;
+            return direction;
+        }
+        if (now < due)
+            return 0;
+        due = now + 155;
+        return direction;
+    }
+};
 }

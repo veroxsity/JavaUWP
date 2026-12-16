@@ -48,6 +48,12 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
     state.showMainMenu = false;
     int count = page == bandit::Storage ? 4 : page == bandit::Style ? 8 : page == bandit::Downloads ? 3 : 1;
     if (page == bandit::Switcher) {
+        auto rank = [&](const bandit::Entry& profile) {
+            return std::find_if(h.recent.begin(), h.recent.end(), [&](const auto& r) { return r.id == profile.id; }) -
+                   h.recent.begin();
+        };
+        std::stable_sort(h.profiles.begin(), h.profiles.end(),
+                         [&](const auto& x, const auto& y) { return rank(x) < rank(y); });
         count = int(h.profiles.size());
         auto id = GetActiveProfileId(root);
         for (int i = 0; i < count; ++i)
@@ -59,6 +65,7 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
     WaitForMenuKeysReleased(window, renderer, state);
     DashboardExit result = DashboardExit::Back;
     unsigned prev = 0;
+    bandit::PadRepeat repeat;
     for (;;) {
         RenderAuth(renderer, state);
         auto& mouse = LauncherMouseInstance();
@@ -89,8 +96,8 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
             continue;
         }
         int old = h.focus;
-        if (edge & 3)
-            h.focus = (h.focus + count + ((edge & 1) ? -1 : 1)) % count;
+        int step = repeat.Step(int((keys & 2) != 0) - int((keys & 1) != 0), GetTickCount64());
+        h.focus = std::clamp(h.focus + step, 0, count - 1);
         bool click = hit >= 9000 && hit < 9000 + count;
         if (click)
             h.focus = hit - 9000;
@@ -98,7 +105,7 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
             h.note.clear();
             h.confirm = -1;
         }
-        bool select = click || (edge & 16);
+        bool select = click || (!step && (edge & 16));
         bool cycle = (page == bandit::Style && h.focus < 6) || (page == bandit::Downloads && h.focus < 2);
         if (!select && !(cycle && (edge & 12))) {
             std::this_thread::sleep_for(std::chrono::milliseconds(16));

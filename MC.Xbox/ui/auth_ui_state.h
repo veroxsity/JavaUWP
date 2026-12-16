@@ -16,7 +16,7 @@
 constexpr int kModsTargetRowsVisible = 10;
 
 #include "dashboard.h"
-constexpr int kMainMenuItems = 13;
+constexpr int kMainMenuItems = bandit::RowLength * 2;
 
 struct AuthUiState {
     bandit::Dashboard hub;

@@ -317,6 +317,7 @@ static void ShowCrashScreen(ICoreWindow* window, AuthScreenRenderer* renderer, A
         ? Tr(L"You can change this later, and reading the crash never sends anything.")
         : Tr(L"Press B or select Dismiss to carry on.");
 
+    WaitForMenuKeysReleased(window, renderer, state);
     bool leftWas = false;
     bool rightWas = false;
     bool selectWas = false;
@@ -498,6 +499,7 @@ static void ShowChangelogScreen(
     bool rightWas = false;
     bool selectWas = false;
     bool backWas = false;
+    WaitForMenuKeysReleased(window, renderer, state);
     int scrollDirWas = 0;
     ULONGLONG nextScrollAt = 0;
 
@@ -744,8 +746,8 @@ static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
     themes::Reload();
     state.settingsThemeName = themes::CurrentName();
 
-    bool upWas = false;
-    bool downWas = false;
+    WaitForMenuKeysReleased(window, renderer, state);
+    bandit::PadRepeat repeat;
     bool selectWas = false;
     bool backWas = false;
 
@@ -784,16 +786,16 @@ static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
             ABI::Windows::System::VirtualKey_GamepadB
         });
 
-        if (upDown && !upWas) {
-            state.settingsSelected = (state.settingsSelected + kSettingsRows - 1) % kSettingsRows;
-        }
-        if (downDown && !downWas) {
-            state.settingsSelected = (state.settingsSelected + 1) % kSettingsRows;
+        if(clicked>=0) state.settingsSelected=clicked;
+        int step=repeat.Step(int(downDown)-int(upDown),GetTickCount64());
+        if(step) {
+            state.settingsSelected=std::clamp(state.settingsSelected+step,0,kSettingsRows-1);
+            state.settingsNote.clear();
         }
 
         if ((backDown && !backWas) || clickedBack) break;
 
-        const int pressed = clicked >= 0 ? clicked : ((selectDown && !selectWas) ? state.settingsSelected : -1);
+        const int pressed = clicked >= 0 ? clicked : ((!step && selectDown && !selectWas) ? state.settingsSelected : -1);
         if (pressed == 0) {
             const bool turnOn = !state.settingsReportingOn;
             if (telemetry::SetConsent(turnOn ? telemetry::ConsentState::Always : telemetry::ConsentState::Never)) {
@@ -881,13 +883,14 @@ static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
                                        : Tr(L"The theme was changed but could not be saved.");
         }
 
-        upWas = upDown;
-        downWas = downDown;
+
+
         selectWas = selectDown;
         backWas = backDown;
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
+    if (!wiped) WaitForMenuKeysReleased(window, renderer, state);
     state.showSettings = false;
     state.showMainMenu = true;
     state.status = telemetry::ConsentGranted()
@@ -929,7 +932,9 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     h.user=a2w(authConfig.username.c_str());
     bandit::LoadActivity(h,runtimeRoot);
     bandit::LoadOptions(h,runtimeRoot);
-    bool leftWas=false,rightWas=false,cycleWas=false,switchWas=false;
+    bool cycleWas=false,switchWas=false, bumperWas=false, backWas=false;
+    bandit::PadRepeat horizontal;
+    bool signOutArmed=false;
     ULONGLONG noticeUntil=0;
     int selected = 0;
     bool upWasDown = false;
@@ -977,7 +982,10 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 selected = hovered;
             }
         }
-        if(now>=noticeUntil) h.note.clear();
+        if(now>=noticeUntil) { h.note.clear(); signOutArmed=false; }
+        int tabHit=mouseClicked && mouse.Visible()?renderer->HitTest(mouse.X(),mouse.Y()):launchhit::kNone;
+        if(tabHit==bandit::HomeTabHit) selected=bandit::Play;
+        if(tabHit==bandit::ManageTabHit) selected=bandit::Looks;
         state.selectedMenuIndex = selected;
         state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
         {
@@ -1012,17 +1020,22 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
         using namespace ABI::Windows::System;
         bool left=AnyVirtualKeyDown(window,{VirtualKey_Left,VirtualKey_GamepadDPadLeft,VirtualKey_GamepadLeftThumbstickLeft});
         bool right=AnyVirtualKeyDown(window,{VirtualKey_Right,VirtualKey_GamepadDPadRight,VirtualKey_GamepadLeftThumbstickRight});
+        bool bumper=AnyVirtualKeyDown(window,{VirtualKey_GamepadLeftShoulder,VirtualKey_GamepadRightShoulder,VirtualKey_Tab});
+        bool back=AnyVirtualKeyDown(window,{VirtualKey_GamepadB,VirtualKey_Escape});
         bool showSwitcher=AnyVirtualKeyDown(window,{VirtualKey_GamepadX,VirtualKey_P});
         bool context=mouse.TakeContext();
         if(((showSwitcher && !switchWas) || context) && !h.profiles.empty()) {
             switchWas=showSwitcher;
+            signOutArmed=false;
             OpenDashboard(window,renderer,state,runtimeRoot,bandit::Switcher);
+            selected=bandit::Play;
+            horizontal={};
             lastInputAt=GetTickCount64();
             continue;
         }
         switchWas=showSwitcher;
         bool cycle=AnyVirtualKeyDown(window,{VirtualKey_GamepadY,VirtualKey_Y});
-        if (upDown || downDown || selectDown || mouseMoved || mouseClicked || left || right || cycle) {
+        if (upDown || downDown || selectDown || mouseMoved || mouseClicked || left || right || cycle || bumper || back) {
             lastInputAt = now;
         }
         if (raccoonDue && !g_raccoonVisited && now - lastInputAt > kRaccoonIdleMs) {
@@ -1032,10 +1045,14 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             WriteLog(L"Main menu: the raccoon is visiting");
         }
 
-        int dx=(right && !rightWas)-(left && !leftWas);
-        int dy=(downDown && !downWasDown)-(upDown && !upWasDown);
-        if(dx || dy) selected=bandit::MoveHome(selected,dx,dx?0:dy,(std::min)(3,int(h.recent.size())));
-        leftWas=left; rightWas=right;
+        int dx=horizontal.Step(int(right)-int(left),now);
+        bool changeTab=(bumper && !bumperWas) || (downDown && !downWasDown) || (upDown && !upWasDown);
+        bool goBack=back && !backWas;
+        bumperWas=bumper;
+        backWas=back;
+        if(goBack) selected=bandit::Play;
+        else if(changeTab || dx) selected=bandit::MoveHome(selected,dx,changeTab?1:0);
+        if(selected!=bandit::Logout && signOutArmed) { signOutArmed=false; h.note.clear(); }
         auto changeProfile=[&](const std::wstring& id) {
             if(!RemoteFileImportRunning() && SetActiveProfileId(runtimeRoot,id)) {
                 bandit::LoadActivity(h,runtimeRoot);
@@ -1050,7 +1067,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             for(size_t i=0;i<all.size();++i) if(all[i].id==id) {changeProfile(all[(i+1)%all.size()].id); break;}
         }
         cycleWas=cycle;
-        if ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0)) {
+        if (!goBack && !changeTab && !dx && !cycle && ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0))) {
             if (selected == bandit::Play) {
                 WriteLog(L"Main menu: Play selected");
                 StopRemoteFileServer();
@@ -1072,12 +1089,6 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             } else if (selected == bandit::News) {
                 WriteLog(L"Main menu: What's new selected");
                 ShowChangelogScreen(window, renderer, state, nullptr);
-            } else if(selected>=bandit::Recent1) {
-                size_t index=selected-bandit::Recent1;
-                if(index<h.recent.size()) {
-                    auto id=h.recent[index].id;
-                    changeProfile(id);
-                }
             } else if(selected!=bandit::Logout) {
                 auto page=selected==bandit::Stats?bandit::Activity:selected==bandit::Looks?bandit::Style:
                     selected==bandit::Space?bandit::Storage:bandit::Downloads;
@@ -1088,6 +1099,13 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                     return result==DashboardExit::Wiped?MainMenuAction::SignOut:MainMenuAction::RepairDownloads;
                 }
             } else {
+                if(!signOutArmed) {
+                    signOutArmed=true;
+                    h.note=Tr(L"Press A again to sign out. Press B to cancel.");
+                    noticeUntil=now+5000;
+                    selectWasDown=selectDown;
+                    continue;
+                }
                 WriteLog(L"Main menu: Sign out selected");
                 StopRemoteFileServer();
                 state.showMainMenu=false;
@@ -1103,6 +1121,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 bandit::LoadOptions(h,runtimeRoot);
             }
             mouse.TakeContext();
+            horizontal={};
             lastInputAt = GetTickCount64();
         }
 

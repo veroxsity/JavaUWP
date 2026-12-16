@@ -214,7 +214,7 @@ public:
         } else if (state.showWipeConfirm) {
             DrawWipeConfirm(state);
         } else if (state.showSettings) {
-            DrawSettings(state);
+            DrawDashboard(state);
         } else if (state.showCrashScreen) {
             DrawCrash(state);
         } else if (state.showMainMenu) {
@@ -716,125 +716,17 @@ private:
         DrawFooter(Tr(L"Select Back, or press B or Escape, to stop sharing and return to the launcher."));
     }
 
-    void DrawSettings(const AuthUiState& state) {
-        DrawHeader(Tr(L"Settings"));
-
-        const float rowH = 78.0f;
-        const float rowGap = 8.0f;
-        float rowY = T_ + 104.0f;
-
-        auto row = [&](int index, const wchar_t* label, const wchar_t* sub, float controlW) {
-            const D2D1_RECT_F r = D2D1::RectF(L_, rowY, R_, rowY + rowH);
-            const bool sel = state.settingsSelected == index;
-            FillRound(r, sel ? raised_ : surface_, 14.0f);
-            if (sel) FocusRing(r, 14.0f);
-            const float textRight = r.right - controlW - 44.0f;
-            DrawText(label, rowStrongFormat_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 8.0f, textRight, r.top + 44.0f), index == 6 ? danger_ : text_);
-            DrawText(sub, smallMid_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 42.0f, textRight, r.bottom - 8.0f), muted_);
-            RegisterHit(launchhit::kSettingsRowBase + index, r);
-            rowY = r.bottom + rowGap;
-            return r;
-        };
-        auto onOff = [&](const D2D1_RECT_F& r, bool on) {
-            const float mid = (r.top + r.bottom) * 0.5f;
-            DrawToggle(r.right - 26.0f, mid, on);
-            DrawText(on ? Tr(L"On") : Tr(L"Off"), valueFormat_.Get(),
-                D2D1::RectF(r.right - 250.0f, r.top, r.right - 106.0f, r.bottom), on ? text_ : muted_);
-        };
-
-        {
-            const D2D1_RECT_F r = row(0, Tr(L"Send crash reports and usage stats"),
-                Tr(L"Crash reports and basic launch counts use the same setting."), 180.0f);
-            onOff(r, state.settingsReportingOn);
-        }
-        row(1, Tr(L"Reset the reporting id"), state.settingsInstallId.c_str(), 0.0f);
-        {
-            const bool curseForge = state.settingsModSource == ModSource::CurseForge;
-            const std::wstring sub = curseForge
-                ? (state.settingsCurseForgeKeyHint.empty()
-                    ? std::wstring(Tr(L"No API key set. Scan the code to make one, then add it in Remote Files."))
-                    : TrFormat(L"API key saved ({0}).", { state.settingsCurseForgeKeyHint }))
-                : std::wstring(Tr(L"Modrinth needs no key. Switch to CurseForge to browse there instead."));
-            const float segW = 164.0f;
-            const D2D1_RECT_F r = row(2, Tr(L"Mod download source"), sub.c_str(), segW * 2.0f + 8.0f);
-            const D2D1_RECT_F box = D2D1::RectF(r.right - 26.0f - segW * 2.0f - 8.0f, r.top + 20.0f, r.right - 26.0f, r.bottom - 20.0f);
-            FillRound(box, MakeBrush(pal_.shade, 0.35f), 12.0f);
-            for (int i = 0; i < 2; ++i) {
-                const D2D1_RECT_F seg = D2D1::RectF(box.left + 4.0f + i * segW, box.top + 4.0f, box.left + 4.0f + (i + 1) * segW, box.bottom - 4.0f);
-                const bool on = (i == 1) == curseForge;
-                if (on) FillRound(seg, accent_, 9.0f);
-                DrawText(i == 0 ? L"Modrinth" : L"CurseForge", pillFormat_.Get(), seg, on ? onLight_ : muted_);
-            }
-        }
-        {
-            const D2D1_RECT_F r = row(3, Tr(L"Check for new versions"),
-                Tr(L"Asks GitHub which version is newest when the launcher opens. Nothing about you is sent."), 180.0f);
-            onOff(r, state.settingsUpdateCheckOn);
-        }
-        {
-            const D2D1_RECT_F r = row(4, Tr(L"Language"), Tr(L"Anything that is not translated yet stays in English."), 300.0f);
-            DrawIcon(L"\uE76C", D2D1::RectF(r.right - 56.0f, r.top, r.right - 22.0f, r.bottom), muted_);
-            DrawText(state.settingsLanguageName.c_str(), valueFormat_.Get(),
-                D2D1::RectF(r.right - 380.0f, r.top, r.right - 66.0f, r.bottom), text_);
-        }
-        {
-            const D2D1_RECT_F r = row(5, Tr(L"Theme"),
-                Tr(L"Make your own by adding a theme file to the themes folder in Remote Files."), 420.0f);
-            DrawIcon(L"\uE76C", D2D1::RectF(r.right - 56.0f, r.top, r.right - 22.0f, r.bottom), muted_);
-            const D2D1_RECT_F nameRect = D2D1::RectF(r.right - 380.0f, r.top, r.right - 66.0f, r.bottom);
-            DrawText(state.settingsThemeName.c_str(), valueFormat_.Get(), nameRect, text_);
-            const float nameW = (std::min)(MeasureWidth(state.settingsThemeName.c_str(), valueFormat_.Get()), 314.0f);
-            const float mid = (r.top + r.bottom) * 0.5f;
-            const float x = nameRect.right - nameW - 26.0f;
-            FillCircle(x - 32.0f, mid, 11.0f, MakeBrush(pal_.bg));
-            FillCircle(x - 16.0f, mid, 11.0f, text_);
-            FillCircle(x, mid, 11.0f, accent_);
-            d2dContext_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x - 32.0f, mid), 11.0f, 11.0f), line_, 1.5f);
-        }
-
-        {
-            const D2D1_RECT_F r = row(6, Tr(L"Delete everything"),
-                Tr(L"Removes every profile, world, mod, download and setting from this console, and signs you out."), 60.0f);
-            DrawIcon(L"\uE74D", D2D1::RectF(r.right - 70.0f, r.top, r.right - 22.0f, r.bottom), danger_);
-        }
-
-        // the key page link as a QR code, only while curseforge is picked and has no key
-        const bool showKeyQr = state.settingsModSource == ModSource::CurseForge && state.settingsCurseForgeKeyHint.empty();
-        const float keyQrSize = 170.0f;
-        if (showKeyQr) {
-            if (curseForgeKeyQr_.empty()) curseForgeKeyQr_ = GenerateLoginQrMatrix(modsource::kCurseForgeKeyUrl);
-            const D2D1_RECT_F card = D2D1::RectF(R_ - keyQrSize, rowY + 14.0f, R_, rowY + 14.0f + keyQrSize);
-            FillRound(card, MakeBrush(0xFFFFFF), 14.0f);
-            DrawQr(curseForgeKeyQr_, D2D1::RectF(card.left + 12.0f, card.top + 12.0f, card.right - 12.0f, card.bottom - 12.0f));
-            DrawText(Tr(L"CurseForge key"), smallMid_.Get(),
-                D2D1::RectF(card.left - 260.0f, card.top, card.left - 20.0f, card.top + 34.0f), text_);
-        }
-        DrawFlow(
-            state.settingsConfigured
-                ? Tr(L"Reports use a random id and include launcher and Minecraft versions, loader details, launch stage, memory totals and a mod list hash. Mod jar names and project ids can be sent when a crash needs them. A crash trace can include exception text and Java class names. The launcher does not add your account, gamertag, worlds or access token. Common user and app storage paths are scrubbed. The id stays the same until it is reset.")
-                : Tr(L"No reporting server is configured on this install, so nothing can be sent either way."),
-            captionFormat_.Get(), L_ + 4.0f, rowY + 14.0f, R_ - L_ - 8.0f - (showKeyQr ? keyQrSize + 300.0f : 0.0f), 130.0f, muted_);
-
-        if (!state.settingsNote.empty()) {
-            DrawText(state.settingsNote.c_str(), smallMid_.Get(),
-                D2D1::RectF(L_, B_ - 92.0f, R_, B_ - 56.0f), accent_);
-        }
-        DrawFooter(Tr(L"Press B or select Back to return to the launcher."));
-    }
-
     void DrawWipeConfirm(const AuthUiState& state) {
         const bool last = state.wipeStage >= 1;
 
-        FillCircle(L_ + 25.0f, T_ + 25.0f, 25.0f, dangerSoft_);
-        DrawIcon(L"\uE74D", D2D1::RectF(L_, T_ - 2.0f, L_ + 50.0f, T_ + 48.0f), danger_);
-        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"), titleFormat_.Get(),
-            D2D1::RectF(L_ + 70.0f, T_ - 4.0f, R_, T_ + 54.0f), text_);
-
-        float y = T_ + 90.0f;
-        const D2D1_RECT_F box = D2D1::RectF(L_, y, R_, y + (last ? 250.0f : 420.0f));
-        FillRound(box, surface_, 16.0f);
-        FillRound(D2D1::RectF(box.left, box.top + 20.0f, box.left + 4.0f, box.bottom - 20.0f), danger_, 2.0f);
-
+        using D2D1::RectF;
+        float sx=width_/1920.f,sy=height_/1080.f;
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(sx,sy));
+        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"),tvTitle_.Get(),
+            RectF(106,88,1814,190),text_);
+        const auto box=RectF(106,228,1814,698);
+        FillRound(box,surface_,14);
+        FillRound(RectF(106,246,114,682),danger_,4);
         const std::wstring size = state.wipeBytes == 0
             ? std::wstring(Tr(L"nothing measurable"))
             : [&]() {
@@ -846,22 +738,21 @@ private:
             }();
 
         const std::wstring body = last
-            ? TrFormat(L"{0} will be deleted from this console right now. Your worlds and screenshots are included, and they cannot be recovered. Export anything you want to keep from Remote Files first.\n\nYou will be signed out and the launcher will download everything again the next time you play.", { size })
-            : std::wstring(Tr(L"This clears the launcher's storage on this console:\n\n  All profiles and their mods\n  All worlds, screenshots and game settings\n  Downloaded Minecraft files, Java and loaders\n  Launcher settings, themes and languages you added\n  Your saved Microsoft sign in\n\nYour Microsoft account, your Minecraft purchase and the launcher itself are not touched."));
-        DrawFlow(body.c_str(), leadFormat_.Get(), box.left + 30.0f, box.top + 24.0f,
-            box.right - box.left - 60.0f, box.bottom - box.top - 48.0f, text_);
-
-        const float btnH = 64.0f;
-        const float btnY = box.bottom + 32.0f;
-        const float btnW = (R_ - L_ - 20.0f) / 2.0f;
-        const D2D1_RECT_F cancel = D2D1::RectF(L_, btnY, L_ + btnW, btnY + btnH);
-        const D2D1_RECT_F go = D2D1::RectF(L_ + btnW + 20.0f, btnY, R_, btnY + btnH);
-        DrawButton(cancel, nullptr, last ? Tr(L"Keep my data") : Tr(L"Cancel"), state.wipeSelected == 0, ButtonKind::Primary);
-        DrawButton(go, nullptr, last ? Tr(L"Delete everything now") : Tr(L"Continue"), state.wipeSelected == 1, ButtonKind::Danger);
-        RegisterHit(launchhit::kWipeButtonBase, cancel);
-        RegisterHit(launchhit::kWipeButtonBase + 1, go);
-
-        DrawFooter(Tr(L"Press B or Escape to cancel."));
+            ? TrFormat(L"Delete {0} from this console now?\n\nYour worlds and screenshots cannot be recovered. Export anything you want to keep through Remote Files first.\n\nYou will be signed out. Game files will download again the next time you play.",{size})
+            : Tr(L"This removes all Bandit data from this console.\n\nProfiles, worlds, screenshots, mods and game settings\nDownloaded Minecraft files, Java and loaders\nLauncher settings, themes, languages and your saved sign-in\n\nYour Microsoft account, Minecraft purchase and the launcher are kept.");
+        DrawText(body.c_str(),tvWrap_.Get(),RectF(150,266,1768,664),text_);
+        for(int i=0;i<2;++i) {
+            float x=106+878.f*i;
+            auto r=RectF(x,766,x+830,880);
+            bool selected=state.wipeSelected==i;
+            FillRound(r,selected?text_:raised_,12);
+            if(selected) StrokeRound(RectF(x-8,758,x+838,888),text_,16,5);
+            const wchar_t* action=i?(last?Tr(L"Delete everything now"):Tr(L"Continue")):(last?Tr(L"Keep my data"):Tr(L"Cancel"));
+            DrawText(action,tvCenter_.Get(),r,selected?MakeBrush(pal_.bg):(i?danger_:text_));
+            RegisterHit(launchhit::kWipeButtonBase+i,RectF(r.left*sx,r.top*sy,r.right*sx,r.bottom*sy));
+        }
+        DrawText(Tr(L"A   Confirm        B   Cancel"),tvBody_.Get(),RectF(106,934,1814,1008),text_);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 
     void DrawCrash(const AuthUiState& state) {
@@ -1558,7 +1449,7 @@ public:
     bool MainMenuItemRect(int index, D2D1_RECT_F& out) const {
         if (index < 0 || index >= mainMenuRectCount_) return false;
         out = mainMenuRects_[index];
-        return true;
+        return out.right > out.left;
     }
     int HitTest(float x, float y) const {
         for (auto it = hitRegions_.rbegin(); it != hitRegions_.rend(); ++it) {
@@ -1591,7 +1482,7 @@ private:
     ComPtr<IDWriteTextFormat> pillFormat_;
     ComPtr<IDWriteTextFormat> iconFormat_;
     ComPtr<IDWriteTextFormat> iconLgFormat_;
-    ComPtr<IDWriteTextFormat> heroFormat_;
+    ComPtr<IDWriteTextFormat> tvTitle_, tvBody_, tvWrap_, tvRight_, tvCenter_, tvGlyph_, tvHero_;
     ComPtr<IDWriteTextFormat> displayFormat_;
     ComPtr<IDWriteTextFormat> headlineFormat_;
     ComPtr<IDWriteTextFormat> leadFormat_;
@@ -1872,7 +1763,13 @@ private:
         MakeFormat(monoFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 19.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
         MakeFormat(monoLargeFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 36.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
 
-        MakeFormat(heroFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_BOLD, 76.0f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvHero_, L"Segoe UI", DWRITE_FONT_WEIGHT_BOLD, 100.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvTitle_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 54.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvBody_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 30.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvWrap_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 31.f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
+        MakeFormat(tvRight_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 30.f, DWRITE_TEXT_ALIGNMENT_TRAILING, true, false);
+        MakeFormat(tvCenter_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 28.f, DWRITE_TEXT_ALIGNMENT_CENTER, true, false);
+        MakeFormat(tvGlyph_, L"Segoe MDL2 Assets", DWRITE_FONT_WEIGHT_REGULAR, 66.f, DWRITE_TEXT_ALIGNMENT_CENTER, true, false);
         MakeFormat(displayFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_LIGHT, 62.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(titleFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(headlineFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);

@@ -17,8 +17,8 @@ void DrawDashboard(const AuthUiState& s) {
     };
     auto label = [&](const std::wstring& str, IDWriteTextFormat* font, float x, float y, float w, float height,
                      ID2D1Brush* ink) { DrawText(str.c_str(), font, RectF(x, y, x + w, y + height), ink); };
-    auto* bodyFont = smallMid_.Get();
-    auto* bold = rowStrongFormat_.Get();
+    auto* bodyFont = tvBody_.Get();
+    auto* bold = rowLargeFormat_.Get();
     auto* heading = titleFormat_.Get();
     auto* ink = h.accent ? MakeBrush(0x10131A) : onLight_;
     auto panel = [&](D2D1_RECT_F r, bool selected = false) {
@@ -30,16 +30,6 @@ void DrawDashboard(const AuthUiState& s) {
         if (ratio > 0)
             FillRound(RectF(x, y, x + w * (std::min)(ratio, 1.f), y + 10), color, 5);
     };
-    auto button = [&](int id, float x, float y, float w, const wchar_t* glyph, const wchar_t* caption,
-                      bool warn = false) {
-        bool focus = (h.page == Home ? s.selectedMenuIndex : h.focus) == id;
-        auto r = RectF(x, y, x + w, y + 70);
-        hit(id, r);
-        FillRound(r, focus ? (warn ? danger_ : accent_) : (warn ? dangerSoft_ : raised_), 14);
-        auto* fg = focus ? ink : (warn ? danger_ : text_);
-        DrawIcon(glyph, RectF(x + 18, y, x + 62, y + 70), fg);
-        label(caption, buttonFormat_.Get(), x + 72, y, w - 82, 70, fg);
-    };
     auto graph = [&](float x, float y, float w, float height, bool compact) {
         unsigned peak = (std::max)(1u, *std::max_element(h.week.begin(), h.week.end()));
         const wchar_t* days[] = {Tr(L"Sun"), Tr(L"Mon"), Tr(L"Tue"), Tr(L"Wed"), Tr(L"Thu"), Tr(L"Fri"), Tr(L"Sat")};
@@ -49,98 +39,237 @@ void DrawDashboard(const AuthUiState& s) {
             FillRound(RectF(left + gap, top, left + w / 7 - gap, y + height),
                       h.week[i] ? (i == 6 ? accent_ : MakeBrush(pal_.accent, 0.56f)) : line_, 5);
             if (!compact) {
-                label(days[(h.weekday + i + 1) % 7], centerFormat_.Get(), left, y + height + 10, w / 7, 40, muted_);
+                label(days[(h.weekday + i + 1) % 7], tvCenter_.Get(), left, y + height + 10, w / 7, 40, muted_);
                 if (h.week[i])
-                    label(Duration(h.week[i]), pillFormat_.Get(), left, top - 42, w / 7, 40, text_);
+                    label(Duration(h.week[i]), tvCenter_.Get(), left, top - 42, w / 7, 40, text_);
             }
         }
     };
     auto backdrop = [&] {
         DrawScreenshots(RectF(0, 0, 1920, 1080), h.wallpaper, h.blur, h.background);
-        FillGradient(RectF(0, 0, 1920, 1080), pal_.bg, 0.97f, 0.f, false, 0.25f, 0.84f);
-        FillGradient(RectF(0, 0, 1920, 340), pal_.bg, 0.84f, 0.f, true);
-        FillGradient(RectF(0, 440, 1920, 1080), pal_.bg, 0.f, 1.f, true, 0.6f, 0.90f);
+        FillGradient(RectF(0, 0, 1920, 1080), pal_.bg, 0.93f, 0.06f, false, 0.34f, 0.68f);
+        FillGradient(RectF(0, 0, 1920, 360), pal_.bg, 0.97f, 0.f, true, 0.48f, 0.7f);
+        FillGradient(RectF(0, 440, 1920, 1080), pal_.bg, 0.f, 1.f, true, 0.74f, 0.94f);
         if (h.dim)
             FillRound(RectF(0, 0, 1920, 1080), MakeBrush(pal_.bg, 0.12f * h.dim), 0);
     };
-    if (h.page == Home) {
+    auto pad = [&](float x, const wchar_t* key, UINT32 color, const wchar_t* caption, float w) {
+        FillCircle(x + 24, 971, 24, MakeBrush(0x101214));
+        StrokeRound(RectF(x + 1, 948, x + 47, 994), MakeBrush(color), 23, 3);
+        label(key, tvCenter_.Get(), x, 946, 48, 48, MakeBrush(color));
+        label(caption, bodyFont, x + 64, 939, w - 64, 62, text_);
+    };
+    auto ring = [&](D2D1_RECT_F r) {
+        StrokeRound(RectF(r.left - 6, r.top - 6, r.right + 6, r.bottom + 6), MakeBrush(pal_.bg), 16, 11);
+        StrokeRound(RectF(r.left - 7, r.top - 7, r.right + 7, r.bottom + 7), text_, 16, 5);
+    };
+    auto button = [&](int id, float x, float y, float w, const wchar_t* glyph, const wchar_t* caption,
+                      bool warn = false) {
+        bool focus = (h.page == Home ? s.selectedMenuIndex : h.focus) == id;
+        auto r = RectF(x, y, x + w, y + 84);
+        hit(id, r);
+        FillRound(r, focus ? (warn ? danger_ : accent_) : (warn ? dangerSoft_ : raised_), 14);
+        if (focus)
+            ring(r);
+        auto* fg = focus ? (warn ? MakeBrush(0x101214) : ink) : (warn ? danger_ : text_);
+        DrawIcon(glyph, RectF(x + 18, y, x + 62, y + 84), fg);
+        label(caption, rowLargeFormat_.Get(), x + 72, y, w - 82, 84, fg);
+    };
+    if (s.showSettings) {
+        label(Tr(L"Settings"), tvTitle_.Get(), 102, 66, 1620, 92, text_);
+        const bool curse = s.settingsModSource == ModSource::CurseForge;
+        const wchar_t* captions[] = {Tr(L"Send crash reports and usage stats"),
+                                     Tr(L"Reset the reporting id"),
+                                     Tr(L"Mod download source"),
+                                     Tr(L"Check for new versions"),
+                                     Tr(L"Language"),
+                                     Tr(L"Theme"),
+                                     Tr(L"Delete everything")};
+        const std::wstring values[] = {s.settingsReportingOn ? Tr(L"On") : Tr(L"Off"),
+                                       L"",
+                                       curse ? L"CurseForge" : L"Modrinth",
+                                       s.settingsUpdateCheckOn ? Tr(L"On") : Tr(L"Off"),
+                                       s.settingsLanguageName,
+                                       s.settingsThemeName,
+                                       L""};
+        int focus = std::clamp(s.settingsSelected, 0, 6);
+        for (int i = 0; i < 7; ++i) {
+            float top = 188 + 101.f * i;
+            auto r = RectF(106, top, 1038, top + 82);
+            bool sel = i == focus;
+            FillRound(r, sel ? accent_ : surface_, 10);
+            if (sel)
+                ring(r);
+            RegisterHit(launchhit::kSettingsRowBase + i, RectF(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy));
+            auto* fg = sel ? ink : (i == 6 ? danger_ : text_);
+            label(captions[i], bold, 134, top, 658, 82, fg);
+            if (values[i].empty())
+                DrawIcon(i == 6 ? L"\uE74D" : L"\uE72C", RectF(936, top, 1012, top + 82), fg, true);
+            else
+                label(values[i], tvRight_.Get(), 720, top, 282, 82, sel ? ink : accent_);
+        }
+        std::wstring detail;
+        switch (focus) {
+        case 0:
+            detail =
+                s.settingsConfigured
+                    ? Tr(L"Reports use a random id and include launcher and Minecraft versions, loader details, launch "
+                         L"stage, memory totals and a mod list hash. Mod jar names and project ids can be sent when a "
+                         L"crash needs them. A crash trace can include exception text and Java class names. The "
+                         L"launcher does not add your account, gamertag, worlds or access token. Common user and app "
+                         L"storage paths are scrubbed. The id stays the same until it is reset.")
+                    : Tr(L"No reporting server is configured on this install, so nothing can be sent either way.");
+            break;
+        case 1:
+            detail = s.settingsInstallId;
+            break;
+        case 2:
+            detail = curse ? (s.settingsCurseForgeKeyHint.empty()
+                                  ? std::wstring(
+                                        Tr(L"No API key set. Scan the code to make one, then add it in Remote Files."))
+                                  : TrFormat(L"API key saved ({0}).", {s.settingsCurseForgeKeyHint}))
+                           : std::wstring(Tr(L"Modrinth needs no key. Switch to CurseForge to browse there instead."));
+            break;
+        case 3:
+            detail = Tr(L"Asks GitHub which version is newest when the launcher opens. Nothing about you is sent.");
+            break;
+        case 4:
+            detail = Tr(L"Anything that is not translated yet stays in English.");
+            break;
+        case 5:
+            detail = Tr(L"Make your own by adding a theme file to the themes folder in Remote Files.");
+            break;
+        case 6:
+            detail =
+                Tr(L"Removes every profile, world, mod, download and setting from this console, and signs you out.");
+            break;
+        }
+        label(detail, tvWrap_.Get(), 1100, 192, 714, 706, focus == 6 ? danger_ : text_);
+        if (focus == 2 && curse && s.settingsCurseForgeKeyHint.empty()) {
+            if (curseForgeKeyQr_.empty())
+                curseForgeKeyQr_ = GenerateLoginQrMatrix(modsource::kCurseForgeKeyUrl);
+            FillRound(RectF(1100, 446, 1460, 806), MakeBrush(0xFFFFFF), 14);
+            DrawQr(curseForgeKeyQr_, RectF(1122, 468, 1438, 784));
+        }
+        RegisterHit(launchhit::kBack, RectF(96 * sx, 930 * sy, 318 * sx, 1008 * sy));
+        pad(106, L"B", 0xFF7A79, Tr(L"Back"), 214);
+        if (s.settingsNote.empty())
+            pad(340, L"A", 0x83E875, Tr(L"Select"), 360);
+        else
+            label(s.settingsNote, tvBody_.Get(), 340, 931, 1460, 80, accent_);
+    } else if (h.page == Home) {
         backdrop();
-        const int n = (std::min)(3, static_cast<int>(h.recent.size()));
-        mainMenuRectCount_ = 10 + n;
-        DrawIconTile(GetExecutableDir() + L"\\Assets\\Square150x150Logo.png", RectF(96, 70, 158, 132), 12, L"\uE80F");
-        label(L"BANDIT LAUNCHER", buttonFormat_.Get(), 180, 70, 340, 62, text_);
-        button(News, 1084, 68, 280, L"\uE946", s.updateAvailable ? Tr(L"Update available") : Tr(L"What's new"));
-        button(Settings, 1380, 68, 218, L"\uE713", Tr(L"Settings"));
-        button(Logout, 1614, 68, 210, L"\uE7E8", Tr(L"Sign out"));
-        if (s.updateAvailable && !h.newest.empty())
-            label(TrFormat(L"Bandit {0} is available", {h.newest}), bodyFont, 96, 162, 960, 48, accent_);
-        const auto user = h.user.empty() ? s.title : h.user;
-        DrawIconTile(h.avatar, RectF(96, 246, 152, 302), 12, L"\uE77B");
-        label(TrFormat(L"Welcome back, {0}", {user}), rowFormat_.Get(), 170, 246, 900, 56, text_);
-        const auto& profile = h.profile.empty() ? s.detail : h.profile;
-        auto* titleFont =
-            MeasureWidth(profile.c_str(), heroFormat_.Get()) > 1020 ? rowLargeFormat_.Get() : heroFormat_.Get();
-        label(profile, titleFont, 92, 315, 1020, 116, text_);
-        FillCircle(106, 469, 8, ok_);
-        label(h.version.empty() ? s.status : h.version, rowFormat_.Get(), 132, 443, 980, 52, text_);
-        button(Play, 96, 548, 302, L"\uE768", Tr(L"Play"));
-        button(Mods, 416, 548, 232, L"\uE74C", Tr(L"Mods"));
-        button(Files, 666, 548, 270, L"\uE838", Tr(L"Remote Files"));
-        if (n) {
-            panel(RectF(1240, 224, 1824, 624));
-            label(Tr(L"Recently played"), bold, 1274, 243, 496, 58, text_);
-            for (int i = 0; i < n; ++i) {
-                auto& p = h.recent[i];
-                float y = 312 + i * 98.f;
-                auto r = RectF(1258, y, 1806, y + 90);
-                hit(Recent1 + i, r);
-                bool sel = s.selectedMenuIndex == Recent1 + i;
-                if (sel)
-                    FillRound(r, accentSoft_, 12);
-                if (sel)
-                    StrokeRound(r, accent_, 12, 2);
-                FillRound(RectF(1276, y + 14, 1338, y + 76), MakeBrush(Accent(1 + i, pal_.accent), 0.16f), 12);
-                DrawIcon(L"\uE7FC", RectF(1276, y + 14, 1338, y + 76), MakeBrush(Accent(1 + i, pal_.accent)));
-                label(p.name, buttonFormat_.Get(), 1358, y + 5, 382, 42, text_);
-                label(p.target, bodyFont, 1358, y + 44, 382, 36, muted_);
-                DrawIcon(L"\uE76C", RectF(1740, y, 1798, y + 90), sel ? accent_ : muted_);
-            }
+        const int focus = std::clamp(s.selectedMenuIndex, 0, kMainMenuItems - 1);
+        const bool manage = focus >= RowLength;
+        const int first = manage ? RowLength : 0;
+        mainMenuRectCount_ = kMainMenuItems;
+        for (auto& r : mainMenuRects_)
+            r = {};
+        DrawIconTile(GetExecutableDir() + L"\\Assets\\Square150x150Logo.png", RectF(104, 77, 176, 149), 8, L"\uE80F");
+        label(L"Bandit Launcher", bold, 198, 76, 410, 72, text_);
+        auto shoulder = [&](float x, const wchar_t* key) {
+            auto r = RectF(x, 90, x + 76, 134);
+            FillRound(r, text_, 10);
+            label(key, tvCenter_.Get(), x, 87, 76, 48, MakeBrush(pal_.bg));
+        };
+        shoulder(646, L"LB");
+        shoulder(1198, L"RB");
+        for (int i = 0; i < 2; ++i) {
+            float x = 754 + i * 216.f;
+            bool active = manage == bool(i);
+            label(i ? Tr(L"Manage") : Tr(L"Home"), tvCenter_.Get(), x, 75, 196, 72, active ? text_ : muted_);
+            if (active)
+                FillRound(RectF(x + 40, 147, x + 156, 154), accent_, 3);
+            RegisterHit(i ? ManageTabHit : HomeTabHit, RectF(x * sx, 70 * sy, (x + 196) * sx, 160 * sy));
         }
-        label(Tr(L"Your launcher"), bold, 96, 678, 420, 52, text_);
-        const int tiles[] = {Stats, Looks, Space, Network};
-        const wchar_t* names[] = {Tr(L"Activity"), Tr(L"Appearance"), Tr(L"Storage"), Tr(L"Downloads")};
-        const wchar_t* icons[] = {L"\uE9D2", L"\uE790", L"\uEDA2", L"\uE896"};
-        const std::wstring values[] = {
-            Duration(h.seconds), h.theme.empty() ? themes::CurrentName() : h.theme,
-            s.storageTotalBytes ? TrFormat(L"{0} free", {StorageSizeText(s.storageTotalBytes - s.storageUsedBytes)})
-                                : Tr(L"Manage files"),
-            h.limit ? Rate(h.limit) : Tr(L"Unlimited")};
-        for (int i = 0; i < 4; ++i) {
-            float x = 96 + i * 437.f, y = h.compact ? 810.f : 750.f;
-            auto r = RectF(x, y, x + 417, 950);
-            bool sel = s.selectedMenuIndex == tiles[i];
-            hit(tiles[i], r);
-            panel(r, sel);
-            DrawIcon(icons[i], RectF(x + 22, y + 20, x + 60, y + 70), accent_, true);
-            label(names[i], bold, x + 76, y + 20, 326, 50, text_);
-            label(values[i], bodyFont, x + 30, y + 72, 360, 44, muted_);
-            if (h.compact)
-                continue;
-            if (i == 0)
-                graph(x + 26, y + 127, 360, 43, true);
-            if (i == 1)
-                for (int j = 0; j < 7; ++j)
-                    FillCircle(x + 47 + j * 46.f, y + 151, 15, j ? MakeBrush(Accent(j, 0)) : accent_);
-            if (i == 2 && s.storageTotalBytes) {
-                float used = float(double(s.storageUsedBytes) / s.storageTotalBytes);
-                bar(x + 30, y + 148, 357, used, used >= .9f ? danger_ : accent_);
-            }
-            if (i == 3)
-                label(TrFormat(L"{0} parallel downloads", {std::to_wstring(h.workers)}), bodyFont, x + 30, y + 130, 365,
-                      42, accent_);
+        label(h.user.empty() ? s.title : h.user, tvRight_.Get(), 1320, 76, 396, 72, text_);
+        DrawIconTile(h.avatar, RectF(1744, 77, 1816, 149), 36, L"\uE77B");
+        const wchar_t* titles[] = {Tr(L"Play"),
+                                   Tr(L"Mods"),
+                                   Tr(L"Activity"),
+                                   Tr(L"Remote Files"),
+                                   s.updateAvailable ? Tr(L"Update available") : Tr(L"What's new"),
+                                   Tr(L"Appearance"),
+                                   Tr(L"Downloads"),
+                                   Tr(L"Storage"),
+                                   Tr(L"Settings"),
+                                   Tr(L"Sign out")};
+        const wchar_t* icons[] = {L"\uE768", L"\uE74C", L"\uE9D2", L"\uE838", L"\uE946",
+                                  L"\uE790", L"\uE896", L"\uEDA2", L"\uE713", L"\uE7E8"};
+        std::wstring title = titles[focus], subtitle;
+        switch (focus) {
+        case Play:
+            title = h.profile.empty() ? s.detail : h.profile;
+            subtitle = h.version.empty() ? s.status : h.version;
+            break;
+        case Mods:
+            subtitle = Tr(L"Browse mods, packs and shaders or edit your profiles.");
+            break;
+        case Stats:
+            subtitle = TrFormat(L"{0} played across {1} launches", {Duration(h.seconds), std::to_wstring(h.launches)});
+            break;
+        case Files:
+            subtitle = Tr(L"Move worlds, mods and screenshots between devices.");
+            break;
+        case News:
+            subtitle = s.updateAvailable && !h.newest.empty() ? TrFormat(L"Bandit {0} is available", {h.newest})
+                                                              : Tr(L"See the latest changes to Bandit Launcher.");
+            break;
+        case Looks:
+            subtitle = Tr(L"Choose a theme, background and accent color.");
+            break;
+        case Network:
+            subtitle = Tr(L"Set download limits, check history or repair game files.");
+            break;
+        case Space:
+            subtitle = s.storageTotalBytes
+                           ? TrFormat(L"{0} free", {StorageSizeText(s.storageTotalBytes - s.storageUsedBytes)})
+                           : Tr(L"Manage files");
+            break;
+        case Settings:
+            subtitle = Tr(L"Language, updates and launcher preferences");
+            break;
+        case Logout:
+            subtitle = TrFormat(L"Signed in as {0}", {h.user});
+            break;
         }
-        label(h.note.empty() ? Tr(L"A  Select      D-pad  Navigate      X  Profiles      Y  Next profile") : h.note,
-              bodyFont, 96, 966, 1650, 48, h.note.empty() ? muted_ : accent_);
+        float y = h.compact ? 386.f : 320.f;
+        if (focus == Play) {
+            FillCircle(116, y + 12, 9, ok_);
+            label(Tr(L"Active profile"), bodyFont, 144, y - 18, 930, 60, text_);
+        }
+        auto* hero = MeasureWidth(title.c_str(), tvHero_.Get()) > 1610 ? tvTitle_.Get() : tvHero_.Get();
+        label(title, hero, 102, y + 42, 1690, 126, text_);
+        label(subtitle, rowLargeFormat_.Get(), 108, y + 184, 1700, 64, text_);
+        for (int col = 0; col < RowLength; ++col) {
+            int id = first + col;
+            bool sel = focus == id;
+            float x = 108 + 346.f * col, top = h.compact ? 728.f : 640.f;
+            float lift = sel ? 8.f : 0.f;
+            auto r = RectF(x, top - lift, x + 320, 876 + lift);
+            hit(id, r);
+            auto* fg = sel ? ink : text_;
+            FillRound(r, sel ? accent_ : MakeBrush(pal_.surface, 0.96f), 12);
+            if (sel)
+                ring(r);
+            if (id == News && s.updateAvailable)
+                FillCircle(x + 284, r.top + 36, 11, sel ? ink : accent_);
+            if (!h.compact)
+                label(icons[id], tvGlyph_.Get(), x + 22, r.top + 30, 86, 96, sel ? ink : accent_);
+            else
+                DrawIcon(icons[id], RectF(x + 22, r.top + 12, x + 72, r.top + 70), sel ? ink : accent_, true);
+            auto* font = MeasureWidth(titles[id], bold) > 268 ? tvBody_.Get() : bold;
+            label(titles[id], font, x + 28, r.bottom - 91, 272, 74, fg);
+        }
+        if (!h.note.empty())
+            label(h.note, bold, 106, 938, 1692, 66, text_);
+        else {
+            pad(106, L"A", 0x83E875, focus == Play ? Tr(L"Play") : Tr(L"Select"), 250);
+            pad(356, L"X", 0x74B6FF, Tr(L"Profiles"), 300);
+            pad(656, L"Y", 0xFFDB56, Tr(L"Next profile"), 416);
+            if (focus != Play)
+                pad(1072, L"B", 0xFF7A79, Tr(L"Back"), 280);
+        }
     } else {
         if (h.page == Style || h.page == Welcome)
             backdrop();
@@ -152,20 +281,20 @@ void DrawDashboard(const AuthUiState& s) {
                                    Tr(L"Downloading Minecraft files"),
                                    Tr(L"Welcome to Bandit"),
                                    Tr(L"Switch profile")};
-        if (h.page != Transfer) {
-            hit(-1, RectF(96, 78, 162, 144));
-            FillRound(RectF(96, 78, 162, 144), raised_, 33);
-            DrawIcon(L"\uE72B", RectF(96, 78, 162, 144), text_);
-        }
-        label(titles[h.page], heading, 184, 80, 1280, 70, text_);
-        label(L"BANDIT LAUNCHER", valueFormat_.Get(), 1400, 80, 424, 64, muted_);
+        label(titles[h.page], tvTitle_.Get(), 102, 66, 1630, 92, text_);
         auto row = [&](int i, float y, const wchar_t* caption, const std::wstring& value) {
-            auto r = RectF(96, y, 978, y + 82);
+            bool focus = h.focus == i;
+            auto r = RectF(106, y, 988, y + 74);
             hit(i, r);
-            panel(r, h.focus == i);
-            label(caption, buttonFormat_.Get(), 126, y, 390, 82, text_);
-            label(value, valueFormat_.Get(), 526, y, 374, 82, accent_);
-            DrawIcon(L"\uE76C", RectF(914, y, 964, y + 82), muted_);
+            FillRound(r, focus ? accent_ : surface_, 9);
+            if (focus)
+                ring(r);
+            label(caption, bold, 132, y, 464, 74, focus ? ink : text_);
+            label(value, tvRight_.Get(), 604, y, 320, 74, focus ? ink : accent_);
+            if (!value.empty()) {
+                DrawIcon(L"\uE76B", RectF(548, y, 598, y + 74), focus ? ink : muted_);
+                DrawIcon(L"\uE76C", RectF(932, y, 982, y + 74), focus ? ink : muted_);
+            }
         };
         if (h.page == Activity) {
             const wchar_t* heads[] = {Tr(L"Time in Minecraft"), Tr(L"Launches"), Tr(L"Most played profile")};
@@ -195,7 +324,7 @@ void DrawDashboard(const AuthUiState& s) {
                 FillCircle(1284, y + 36, 31, earned[i] ? accentSoft_ : line_);
                 DrawIcon(earned[i] ? L"\uE735" : L"\uE72E", RectF(1253, y + 5, 1315, y + 67),
                          earned[i] ? accent_ : muted_, true);
-                label(names[i], buttonFormat_.Get(), 1340, y, 432, 36, text_);
+                label(names[i], rowLargeFormat_.Get(), 1340, y, 432, 36, text_);
                 label(goals[i], bodyFont, 1340, y + 36, 432, 36, muted_);
             }
         } else if (h.page == Style) {
@@ -203,29 +332,35 @@ void DrawDashboard(const AuthUiState& s) {
                                             Tr(L"Moving PNG")};
             const wchar_t* accents[] = {Tr(L"Theme default"), Tr(L"Apricot"), Tr(L"Mint"), Tr(L"Sky"),
                                         Tr(L"Lilac"),         Tr(L"Rose"),    Tr(L"Honey")};
-            row(0, 214, Tr(L"Theme"), h.theme);
-            row(1, 312, Tr(L"Accent color"), accents[h.accent]);
-            row(2, 410, Tr(L"Background"), backgrounds[h.wallpaper]);
-            row(3, 508, Tr(L"Background dimming"), std::to_wstring(h.dim * 12) + L"%");
-            row(4, 606, Tr(L"Layout"), h.compact ? Tr(L"Compact") : Tr(L"Standard"));
-            row(5, 704, Tr(L"Background blur"), std::to_wstring(h.blur * 3) + L" px");
-            button(6, 96, 824, 396, L"\uE8AB", Tr(L"Import theme code"));
-            button(7, 510, 824, 468, L"\uE777", Tr(L"Reset appearance"));
-            panel(RectF(1060, 214, 1824, 906));
-            label(Tr(L"Current palette"), bold, 1100, 244, 680, 56, text_);
+            row(0, 184, Tr(L"Theme"), h.theme);
+            row(1, 276, Tr(L"Accent color"), accents[h.accent]);
+            row(2, 368, Tr(L"Background"), backgrounds[h.wallpaper]);
+            row(3, 460, Tr(L"Background dimming"), std::to_wstring(h.dim * 12) + L"%");
+            row(4, 552, Tr(L"Layout"), h.compact ? Tr(L"Compact") : Tr(L"Standard"));
+            row(5, 644, Tr(L"Background blur"), std::to_wstring(h.blur * 3) + L" px");
+            row(6, 736, Tr(L"Import theme code"), L"");
+            row(7, 828, Tr(L"Reset appearance"), L"");
+            panel(RectF(1060, 184, 1814, 902));
+            label(Tr(L"Current palette"), bold, 1100, 224, 670, 66, text_);
             for (int i = 0; i < 7; ++i) {
-                float x = 1140 + 92.f * i;
-                FillCircle(x, 365, 30, i ? MakeBrush(Accent(i, 0)) : MakeBrush(themes::Current().accent));
+                float x = 1140 + i * 96.f;
+                FillCircle(x, 363, 32, i ? MakeBrush(Accent(i, 0)) : MakeBrush(themes::Current().accent));
                 if (i == h.accent)
-                    StrokeRound(RectF(x - 38, 327, x + 38, 403), text_, 38, 3);
+                    StrokeRound(RectF(x - 40, 323, x + 40, 403), text_, 40, 5);
             }
-            label(Tr(L"Theme code"), bodyFont, 1100, 448, 664, 38, muted_);
-            label(h.code, monoLargeFormat_.Get(), 1100, 496, 672, 60, accent_);
-            label(Tr(L"Use Remote Files > Themes to upload code.txt, background.png or avatar.png. Custom files stay "
-                     L"on this console."),
-                  leadFormat_.Get(), 1100, 578, 652, 148, text_);
-            label(TrFormat(L"For this profile, upload banner-{0}.png or avatar-{0}.png.", {SafeFileName(h.profile)}),
-                  leadFormat_.Get(), 1100, 738, 652, 150, muted_);
+            label(Tr(L"Theme code"), bodyFont, 1100, 450, 642, 54, muted_);
+            label(h.code, monoLargeFormat_.Get(), 1100, 522, 680, 64, accent_);
+            std::wstring help = Tr(L"Use the D-pad to change a setting. Bandit saves each change automatically.");
+            if (h.focus == 2 || h.focus == 5)
+                help =
+                    TrFormat(L"For this profile, upload banner-{0}.png or avatar-{0}.png.", {SafeFileName(h.profile)});
+            if (h.focus == 6)
+                help =
+                    Tr(L"Save the shared code in code.txt. Upload it in Remote Files under Themes, then press A here.");
+            if (h.focus == 7)
+                help =
+                    Tr(L"Restore the Bandit theme and default home screen. Your uploaded files stay on this console.");
+            label(help, tvWrap_.Get(), 1100, 642, 668, 226, text_);
         } else if (h.page == Storage) {
             unsigned long long sum = 0;
             for (auto bytes : h.sizes)
@@ -244,24 +379,24 @@ void DrawDashboard(const AuthUiState& s) {
                 pos += width;
                 float y = 430 + 87.f * i;
                 FillCircle(152, y + 30, 10, colors[i]);
-                label(categories[i], rowFormat_.Get(), 190, y, 626, 60, text_);
-                label(h.scanning ? L"..." : StorageSizeText(h.sizes[i]), valueFormat_.Get(), 824, y, 252, 60, muted_);
+                label(categories[i], tvBody_.Get(), 190, y, 626, 60, text_);
+                label(h.scanning ? L"..." : StorageSizeText(h.sizes[i]), tvRight_.Get(), 824, y, 252, 60, muted_);
             }
             label(Tr(L"Free up space"), bold, 1172, 212, 630, 56, text_);
             button(0, 1172, 298, 652, L"\uE74D", Tr(L"Clear shader cache"));
-            button(1, 1172, 388, 652, L"\uE74D", Tr(L"Clear previous logs"));
-            button(2, 1172, 478, 652, L"\uE72C", Tr(L"Measure again"));
-            label(Tr(L"Shaders rebuild when you play. Clearing old logs leaves your current logs and worlds intact."),
-                  leadFormat_.Get(), 1174, 578, 642, 138, muted_);
-            button(3, 1172, 736, 652, L"\uE74D", Tr(L"Delete everything"), true);
-            label(Tr(L"Includes all worlds, profiles and settings."), bodyFont, 1174, 822, 646, 54, danger_);
+            button(1, 1172, 412, 652, L"\uE74D", Tr(L"Clear previous logs"));
+            button(2, 1172, 526, 652, L"\uE72C", Tr(L"Measure again"));
+            label(Tr(L"Shaders rebuild when you play. Your worlds stay on this console."), tvWrap_.Get(), 1174, 628,
+                  642, 124, muted_);
+            button(3, 1172, 764, 652, L"\uE74D", Tr(L"Delete everything"), true);
+            label(Tr(L"Includes all worlds, profiles and settings."), bodyFont, 1174, 854, 646, 64, danger_);
         } else if (h.page == Downloads) {
             row(0, 214, Tr(L"Bandwidth limit"), h.limit ? Rate(h.limit) : Tr(L"Unlimited"));
-            row(1, 312, Tr(L"Parallel downloads"), std::to_wstring(h.workers));
-            button(2, 96, 442, 500, L"\uE72C", Tr(L"Repair downloads"));
+            row(1, 328, Tr(L"Parallel downloads"), std::to_wstring(h.workers));
+            button(2, 106, 466, 882, L"\uE72C", Tr(L"Repair downloads"));
             label(Tr(L"Launch Minecraft and verify the files for your active profile. Missing or damaged files will "
                      L"download again."),
-                  leadFormat_.Get(), 96, 544, 840, 162, muted_);
+                  tvWrap_.Get(), 106, 608, 864, 222, muted_);
             panel(RectF(1040, 214, 1824, 894));
             label(Tr(L"Recent transfers"), bold, 1080, 250, 700, 58, text_);
             if (h.history.empty())
@@ -274,14 +409,14 @@ void DrawDashboard(const AuthUiState& s) {
         } else if (h.page == Transfer) {
             panel(RectF(96, 218, 1824, 902));
             label(h.paused ? Tr(L"Paused") : s.detail, bold, 142, 256, 1080, 54, text_);
-            label(TrFormat(L"{0} files left", {std::to_wstring(h.pending)}), valueFormat_.Get(), 1250, 256, 526, 54,
+            label(TrFormat(L"{0} files left", {std::to_wstring(h.pending)}), tvRight_.Get(), 1250, 256, 526, 54,
                   muted_);
             bar(142, 348, 1634, s.progress, accent_);
             label(StorageSizeText(h.speed) + L"/s", heading, 142, 414, 620, 76, text_);
             label(h.speed && !h.paused
                       ? TrFormat(L"About {0} seconds left", {std::to_wstring((h.remaining + h.speed - 1) / h.speed)})
                       : Tr(L"Waiting for data"),
-                  valueFormat_.Get(), 916, 414, 860, 76, muted_);
+                  tvRight_.Get(), 916, 414, 860, 76, muted_);
             auto peak = 1ull;
             for (auto v : h.samples)
                 peak = (std::max)(peak, v);
@@ -291,33 +426,49 @@ void DrawDashboard(const AuthUiState& s) {
                           accent_, 5);
             }
             label(h.nextFile, bodyFont, 500, 934, 1320, 70, muted_);
-            button(0, 96, 934, 360, h.paused ? L"\uE768" : L"\uE769", h.paused ? Tr(L"Resume") : Tr(L"Pause"));
+            hit(0, RectF(96, 930, 452, 1008));
+            pad(106, L"A", 0x83E875, h.paused ? Tr(L"Resume") : Tr(L"Pause"), 372);
         } else if (h.page == Switcher) {
             int total = int(h.profiles.size());
-            int start = std::clamp(h.focus - 3, 0, (std::max)(0, total - 7));
-            for (int i = start; i < total && i < start + 7; ++i) {
-                float y = 204 + (i - start) * 100.f;
-                auto r = RectF(96, y, 1824, y + 86);
-                panel(r, h.focus == i);
+            int start = std::clamp(h.focus - 2, 0, (std::max)(0, total - 5));
+            for (int i = start; i < total && i < start + 5; ++i) {
+                float y = 202 + (i - start) * 144.f;
+                auto r = RectF(106, y, 1814, y + 116);
+                bool focus = i == h.focus;
+                auto* fg = focus ? ink : text_;
+                FillRound(r, focus ? accent_ : surface_, 12);
+                if (focus)
+                    ring(r);
                 hit(i, r);
-                DrawIcon(L"\uE7FC", RectF(118, y, 196, y + 86), accent_, true);
-                label(h.profiles[i].name, bold, 218, y, 670, 86, text_);
-                label(h.profiles[i].target, valueFormat_.Get(), 902, y, 864, 86, muted_);
+                DrawIcon(L"\uE7FC", RectF(124, y, 208, y + 116), fg, true);
+                label(h.profiles[i].name, heading, 232, y + 28, 630, 72, fg);
+                auto recent = std::find_if(h.recent.begin(), h.recent.end(),
+                                           [&](const auto& entry) { return entry.id == h.profiles[i].id; });
+                label(recent == h.recent.end() ? h.profiles[i].target : recent->target, tvRight_.Get(), 900, y, 868,
+                      116, focus ? ink : muted_);
             }
-            label(std::to_wstring(h.focus + 1) + L" / " + std::to_wstring(total), valueFormat_.Get(), 1400, 948, 424,
-                  68, muted_);
+            label(std::to_wstring(h.focus + 1) + L" / " + std::to_wstring(total), tvRight_.Get(), 1400, 938, 414, 66,
+                  muted_);
         } else if (h.page == Welcome) {
-            label(Tr(L"Pick up where you left off."), heroFormat_.Get(), 96, 290, 1710, 124, text_);
-            label(Tr(L"Choose a recent profile to make it active, then press Play. Use Appearance to change your home "
-                     L"screen and Storage to manage files."),
-                  leadFormat_.Get(), 100, 478, 910, 200, text_);
-            button(0, 98, 720, 396, L"\uE80F", Tr(L"Go to home"));
+            label(Tr(L"Ready to play?"), tvHero_.Get(), 100, 274, 1690, 152, text_);
+            label(Tr(L"Press X to choose a profile, then A to play. Use LB and RB to find storage, downloads and "
+                     L"appearance."),
+                  tvWrap_.Get(), 106, 480, 928, 200, text_);
+            hit(0, RectF(104, 926, 620, 1010));
+            pad(106, L"A", 0x83E875, Tr(L"Go to home"), 520);
         }
         if (h.page != Transfer && h.page != Welcome) {
-            const wchar_t* hint = (h.page == Storage || h.page == Switcher) ? Tr(L"B  Back      A  Select")
-                                  : h.page == Activity ? Tr(L"B  Back      Time includes startup and is saved locally.")
-                                                       : Tr(L"B  Back      A  Select      Left / Right  Change");
-            label(h.note.empty() ? hint : h.note, bodyFont, 96, 948, 1728, 68, h.note.empty() ? muted_ : accent_);
+            hit(-1, RectF(96, 930, 318, 1008));
+            pad(106, L"B", 0xFF7A79, Tr(L"Back"), 218);
+            if (!h.note.empty())
+                label(h.note, bodyFont, 340, 935, 1460, 70, accent_);
+            else if (h.page == Activity)
+                label(Tr(L"Time includes startup and is saved locally."), bodyFont, 340, 935, 1400, 70, muted_);
+            else {
+                pad(340, L"A", 0x83E875, h.page == Switcher ? Tr(L"Use profile") : Tr(L"Select"), 470);
+                if ((h.page == Style && h.focus < 6) || (h.page == Downloads && h.focus < 2))
+                    label(Tr(L"Left / Right   Change"), bodyFont, 722, 935, 940, 70, text_);
+            }
         }
     }
     if (h.openedAt && !offscreen_) {

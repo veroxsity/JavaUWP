@@ -784,8 +784,8 @@ bool DashboardChecks(const std::wstring& outDir) {
         }
     }
     for(bool reachable:seen) if(!reachable) return false;
-    if(MoveHome(Play,-1,0)!=Play || MoveHome(News,1,0)!=News || MoveHome(Logout,0,-1)!=Play ||
-       MoveHome(Play,0,1)!=Looks || MoveHome(Looks,-1,0)!=Looks) return false;
+    if(MoveHome(Play,0,-1)!=Play || MoveHome(News,0,1)!=News || MoveHome(Logout,-1,0)!=Play ||
+       MoveHome(Play,1,0)!=Looks || MoveHome(Looks,0,-1)!=Looks || MoveHome(Play,0,1)!=Mods) return false;
     PadRepeat held;
     if(held.Step(1,0)!=1 || held.Step(1,390)!=0 || held.Step(1,404)!=1 ||
        held.Step(1,405)!=0 || held.Step(-1,406)!=-1) return false;
@@ -832,6 +832,8 @@ int RenderAll(const std::wstring& outDir) {
     for (const Scene& scene : Scenes()) {
         themes::SetTheme(L"bandit");
         auto state=scene.build();
+        renderer.FreezeClock(state.raccoonStartedAt?0:scene.name==L"manage"?48800:
+                             scene.name==L"home-midnight"?83400:scene.name==L"home-frost"?26500:scene.name==L"home"?87500:71000);
         renderer.Render(state);
         if(scene.name==L"home" || scene.name==L"manage") {
             int start=scene.name==L"home"?0:bandit::RowLength;

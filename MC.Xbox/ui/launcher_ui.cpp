@@ -933,12 +933,11 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     bandit::LoadActivity(h,runtimeRoot);
     bandit::LoadOptions(h,runtimeRoot);
     bool cycleWas=false,switchWas=false, bumperWas=false, backWas=false;
-    bandit::PadRepeat horizontal;
+    bandit::PadRepeat vertical;
     bool signOutArmed=false;
     ULONGLONG noticeUntil=0;
     int selected = 0;
-    bool upWasDown = false;
-    bool downWasDown = false;
+    bool sidewaysWasDown = false;
     bool selectWasDown = false;
 
     ShowCrashScreen(window, renderer, state);
@@ -1029,7 +1028,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             signOutArmed=false;
             OpenDashboard(window,renderer,state,runtimeRoot,bandit::Switcher);
             selected=bandit::Play;
-            horizontal={};
+            vertical={};
             lastInputAt=GetTickCount64();
             continue;
         }
@@ -1045,13 +1044,14 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             WriteLog(L"Main menu: the raccoon is visiting");
         }
 
-        int dx=horizontal.Step(int(right)-int(left),now);
-        bool changeTab=(bumper && !bumperWas) || (downDown && !downWasDown) || (upDown && !upWasDown);
+        int dy=vertical.Step(int(downDown)-int(upDown),now);
+        bool changeTab=(bumper && !bumperWas) || ((left || right) && !sidewaysWasDown);
+        sidewaysWasDown=left || right;
         bool goBack=back && !backWas;
         bumperWas=bumper;
         backWas=back;
         if(goBack) selected=bandit::Play;
-        else if(changeTab || dx) selected=bandit::MoveHome(selected,dx,changeTab?1:0);
+        else if(changeTab || dy) selected=bandit::MoveHome(selected,changeTab?1:0,dy);
         if(selected!=bandit::Logout && signOutArmed) { signOutArmed=false; h.note.clear(); }
         auto changeProfile=[&](const std::wstring& id) {
             if(!RemoteFileImportRunning() && SetActiveProfileId(runtimeRoot,id)) {
@@ -1067,7 +1067,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             for(size_t i=0;i<all.size();++i) if(all[i].id==id) {changeProfile(all[(i+1)%all.size()].id); break;}
         }
         cycleWas=cycle;
-        if (!goBack && !changeTab && !dx && !cycle && ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0))) {
+        if (!goBack && !changeTab && !dy && !cycle && ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0))) {
             if (selected == bandit::Play) {
                 WriteLog(L"Main menu: Play selected");
                 StopRemoteFileServer();
@@ -1121,12 +1121,10 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 bandit::LoadOptions(h,runtimeRoot);
             }
             mouse.TakeContext();
-            horizontal={};
+            vertical={};
             lastInputAt = GetTickCount64();
         }
 
-        upWasDown = upDown;
-        downWasDown = downDown;
         selectWasDown = selectDown;
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }

@@ -1482,7 +1482,7 @@ private:
     ComPtr<IDWriteTextFormat> pillFormat_;
     ComPtr<IDWriteTextFormat> iconFormat_;
     ComPtr<IDWriteTextFormat> iconLgFormat_;
-    ComPtr<IDWriteTextFormat> tvTitle_, tvBody_, tvWrap_, tvRight_, tvCenter_, tvGlyph_, tvHero_;
+    ComPtr<IDWriteTextFormat> tvTitle_, tvBody_, tvWrap_, tvRight_, tvCenter_, menuText_;
     ComPtr<IDWriteTextFormat> displayFormat_;
     ComPtr<IDWriteTextFormat> headlineFormat_;
     ComPtr<IDWriteTextFormat> leadFormat_;
@@ -1763,13 +1763,12 @@ private:
         MakeFormat(monoFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 19.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
         MakeFormat(monoLargeFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 36.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
 
-        MakeFormat(tvHero_, L"Segoe UI", DWRITE_FONT_WEIGHT_BOLD, 100.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(tvTitle_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 54.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(tvBody_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 30.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(tvWrap_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 31.f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
         MakeFormat(tvRight_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 30.f, DWRITE_TEXT_ALIGNMENT_TRAILING, true, false);
         MakeFormat(tvCenter_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 28.f, DWRITE_TEXT_ALIGNMENT_CENTER, true, false);
-        MakeFormat(tvGlyph_, L"Segoe MDL2 Assets", DWRITE_FONT_WEIGHT_REGULAR, 66.f, DWRITE_TEXT_ALIGNMENT_CENTER, true, false);
+        MakeFormat(menuText_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 42.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(displayFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_LIGHT, 62.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(titleFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(headlineFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
@@ -1899,8 +1898,14 @@ private:
             return false;
         }
 
+        ComPtr<IWICBitmapScaler> scaled;
+        IWICBitmapSource* source=frame.Get();
+        if(pixelsX==4096 && pixelsY==4096 && path.find(L"\\Assets\\screenshots\\panorama_")!=std::wstring::npos &&
+           SUCCEEDED(wicFactory_->CreateBitmapScaler(scaled.GetAddressOf())) &&
+           SUCCEEDED(scaled->Initialize(frame.Get(),2048,2048,WICBitmapInterpolationModeLinear)))
+            source=scaled.Get();
         hr = converter->Initialize(
-            frame.Get(),
+            source,
             GUID_WICPixelFormat32bppPBGRA,
             WICBitmapDitherTypeNone,
             nullptr,
@@ -2003,7 +2008,7 @@ private:
         d2dContext_->DrawBitmap(bitmap, rect, opacity, D2D1_INTERPOLATION_MODE_LINEAR, source);
     }
 
-    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur=0, const std::wstring& customPath={}) {
+    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur=0, const std::wstring& customPath={}, bool landscape=false) {
         if (wallpaper == 2) return;
         if (wallpaper == 3 || wallpaper == 4) {
             auto custom = GetCachedBitmap(customPath);
@@ -2021,6 +2026,20 @@ private:
         if (screenshotPaths_.empty()) return;
 
         const int total = static_cast<int>(screenshotPaths_.size());
+        if (landscape && total == 4) {
+            const float side = rect.right - rect.left;
+            const float top = (rect.top + rect.bottom - side) * .5f;
+            const double phase = wallpaper == 1 ? 0.0 : (nowMs % 112000) / 28000.0;
+            const int face = static_cast<int>(phase);
+            const float left = rect.left - static_cast<float>(phase - face) * side;
+            for (int i = 0; i < 2; ++i) {
+                float x = left + side * i;
+                if (x >= rect.right) break;
+                auto bitmap = GetCachedBitmap(screenshotPaths_[(face+i)%4]);
+                if (bitmap) DrawBitmapCover(bitmap.Get(),D2D1::RectF(x-1.f,top,x+side+1.f,top+side),1,1,0,0,blur);
+            }
+            return;
+        }
         const double now = nowMs / 1000.0;
         const double hold = 6.0;
         const double t = wallpaper == 1 ? 0.0 : now / hold;

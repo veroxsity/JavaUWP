@@ -46,10 +46,10 @@ inline std::wstring Rate(int limit) {
     return std::to_wstring(1 << (std::clamp(limit, 1, 7) - 1)) + L" MB/s";
 }
 inline int MoveHome(int item, int dx, int dy) {
-    if (dy)
+    if (dx)
         return item < RowLength ? Looks : Play;
     int start = item < RowLength ? 0 : RowLength;
-    return std::clamp(item + dx, start, start + RowLength - 1);
+    return std::clamp(item + dy, start, start + RowLength - 1);
 }
 
 struct PadRepeat {

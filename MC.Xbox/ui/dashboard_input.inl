@@ -41,7 +41,6 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
     using namespace ABI::Windows::System;
     auto& h = state.hub;
     h.page = page;
-    h.openedAt = GetTickCount64();
     h.focus = 0;
     h.confirm = -1;
     h.note.clear();
@@ -208,7 +207,6 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
     WaitForMenuKeysReleased(window, renderer, state);
     state.showMainMenu = true;
     h.page = bandit::Home;
-    h.openedAt = GetTickCount64();
     LauncherMouseInstance().TakeContext();
     h.note.clear();
     h.confirm = -1;

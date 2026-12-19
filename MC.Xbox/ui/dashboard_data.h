@@ -1,5 +1,6 @@
 #pragma once
 #include "dashboard.h"
+#include "download_budget.h"
 #include "launcher_common.h"
 #include "profiles.h"
 #include "themes.h"
@@ -66,6 +67,24 @@ struct Ledger {
             WriteLog(L"Could not save activity");
     }
 };
+class PlayClock {
+    std::mutex mutex_;
+    bool suspended_ = false;
+    ULONGLONG since_ = 0, excluded_ = 0;
+public:
+    void Suspend(bool value, ULONGLONG tick = GetTickCount64()) {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (suspended_ == value) return;
+        if (value) since_ = tick;
+        else excluded_ += tick - since_;
+        suspended_ = value;
+    }
+    ULONGLONG Now() {
+        std::lock_guard<std::mutex> guard(mutex_);
+        return (suspended_ ? since_ : GetTickCount64()) - excluded_;
+    }
+};
+inline PlayClock playClock;
 class Session {
     std::mutex mutex_;
     std::condition_variable wake_;
@@ -82,17 +101,17 @@ class Session {
               ++e.launches;
               e.last = std::time(nullptr);
               log.Flush();
-              auto start = GetTickCount64();
+              auto start = playClock.Now();
               std::unique_lock<std::mutex> lock(mutex_);
               do {
-                  wake_.wait_for(lock, std::chrono::seconds(30), [this] { return stop_; });
-                  auto now = GetTickCount64();
+                  wake_.wait_for(lock, std::chrono::seconds(10), [this] { return stop_; });
+                  auto now = playClock.Now();
                   unsigned elapsed = unsigned((std::min)(now - start, 30000ull) / 1000);
                   int weekday = 0;
                   log.days[Day(weekday)] += elapsed;
                   e.seconds += elapsed;
-                  start = now;
-                  log.Flush();
+                  start = now - ((now-start)%1000);
+                  if (elapsed) log.Flush();
               } while (!stop_);
           }) {}
     ~Session() {
@@ -189,6 +208,7 @@ inline void LoadOptions(Dashboard& h, const std::wstring& root) {
         h.limit = limit;
         h.workers = workers;
     }
+    downloads.Configure(h.limit);
     h.theme = themes::CurrentName();
     h.code = Code(h);
     h.history.clear();
@@ -198,6 +218,7 @@ inline void LoadOptions(Dashboard& h, const std::wstring& root) {
             h.history.push_back(line);
 }
 inline bool SaveOptions(Dashboard& h, const std::wstring& root) {
+    downloads.Configure(h.limit);
     h.theme = themes::CurrentName();
     h.code = Code(h);
     return Save(Data(root, L"dashboard.txt"),

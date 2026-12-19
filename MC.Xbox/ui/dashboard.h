@@ -22,7 +22,6 @@ struct Dashboard {
     std::wstring background, avatar, user, profile, version, note, theme, code;
     std::vector<Entry> recent, profiles;
     std::wstring nextFile, newest;
-    unsigned long long openedAt = 0;
     std::vector<std::wstring> history;
     unsigned long long seconds = 0, launches = 0;
     std::array<unsigned, 7> week{};

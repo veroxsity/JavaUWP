@@ -16,7 +16,6 @@ struct DownloadManifestEntry {
 struct DownloadOptions {
     bool forceRepair = false;
     int workerCount = 4;
-    unsigned long long bytesPerSecond = 0;
     std::function<bool(unsigned long long received, unsigned long long remaining, unsigned pending, const std::wstring& nextFile)> transfer;
 };
 

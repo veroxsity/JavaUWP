@@ -404,6 +404,13 @@ std::vector<Scene> Scenes() {
     const auto home=std::find_if(scenes.begin(),scenes.end(),[](const Scene& scene) {
         return scene.name==L"home";
     })->build;
+    for(auto page:{bandit::Activity,bandit::Downloads}) {
+        scenes.push_back({page==bandit::Activity?L"activity-empty":L"downloads-empty",[page]{
+            AuthUiState state=Screen();
+            state.hub.page=page;
+            return state;
+        }});
+    }
     scenes.push_back({L"manage",[home] {
         auto s=home();
         s.selectedMenuIndex=bandit::Space;
@@ -798,7 +805,18 @@ bool DashboardChecks(const std::wstring& outDir) {
 
     std::wstring temp=outDir+L"\\dashboard-test-"+std::to_wstring(GetCurrentProcessId());
     if(!CreateDirectoryW(temp.c_str(),nullptr)) return false;
-    bool ok=SaveOptions(sample,temp);
+    EnsureProfilesInitialized(temp);
+    const auto profile=CreateProfile(temp,L"Upgrade fixture");
+    const auto dir=ProfileGameDir(temp,profile);
+    const auto world=dir+L"\\saves\\Existing\\level.dat";
+    const auto options=dir+L"\\options.txt";
+    const auto mod=ProfileModsDir(temp,profile)+L"\\existing.jar";
+    bool ok=!profile.empty() && SetActiveProfileId(temp,profile) &&
+        WriteTextFile(world,L"world fixture") && WriteTextFile(options,L"music:0.4") && WriteTextFile(mod,L"existing mod");
+    EnsureProfilesInitialized(temp);
+    LoadActivity(check,temp);
+    LoadOptions(check,temp);
+    ok=ok && check.launches==0 && check.profile==L"Upgrade fixture" && SaveOptions(sample,temp);
     LoadOptions(check,temp);
     ok=ok && Code(check)==code && check.limit==5 && check.workers==2;
     RecordTransfer(check,temp,L"1.21.11",1048576);
@@ -812,6 +830,9 @@ bool DashboardChecks(const std::wstring& outDir) {
     ok=ok && EnsureDirectoryTree(cache) && WriteTextFile(cache+L"\\sample.txt",L"cache") &&
         DirectoryTreeBytes(cache)==5 && DeleteDirectoryContents(cache)==0 &&
         DirectoryTreeBytes(cache)==0 && DirectoryTreeBytes(temp)>0;
+    ok=ok && GetActiveProfileId(temp)==profile && Read(world)==L"world fixture" &&
+        Read(options)==L"music:0.4" && Read(mod)==L"existing mod";
+    ok=ok && DeleteDirectoryContents(temp)==0 && DirectoryTreeBytes(temp)==0;
     return DeleteDirectoryTree(temp) && ok;
 }
 
@@ -835,6 +856,26 @@ int RenderAll(const std::wstring& outDir) {
         renderer.FreezeClock(state.raccoonStartedAt?0:scene.name==L"manage"?48800:
                              scene.name==L"home-midnight"?83400:scene.name==L"home-frost"?26500:scene.name==L"home"?87500:71000);
         renderer.Render(state);
+        auto checkRows = [&](float x, std::initializer_list<float> centers) {
+            int id = 0;
+            for (float y : centers) {
+                if (renderer.HitTest(x, y) != 9000 + id) {
+                    fwprintf(stderr, L"%s row %d is unreachable\n", scene.name.c_str(), id);
+                    ++failures;
+                }
+                ++id;
+            }
+        };
+        if (scene.name == L"appearance") checkRows(300, {221,313,405,497,589,681,773,865});
+        if (scene.name == L"storage") checkRows(1450, {342,456,570,808});
+        if (scene.name == L"downloads") checkRows(300, {251,365,510});
+        if (scene.name == L"profiles") checkRows(300, {260,404,548});
+        if (scene.name == L"welcome" || scene.name == L"transfer") checkRows(220, {965});
+        if (state.showWipeConfirm && (renderer.HitTest(300,810)!=launchhit::kWipeButtonBase ||
+            renderer.HitTest(1300,810)!=launchhit::kWipeButtonBase+1)) ++failures;
+        if (state.showSettings && !state.showWipeConfirm) {
+            for(int i=0;i<7;++i) if(renderer.HitTest(300,222.f+101.f*i)!=launchhit::kSettingsRowBase+i) ++failures;
+        }
         if(scene.name==L"home" || scene.name==L"manage") {
             int start=scene.name==L"home"?0:bandit::RowLength;
             for(int i=0;i<kMainMenuItems;++i) {

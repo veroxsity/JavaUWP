@@ -126,6 +126,7 @@ static void RegisterLifecycleHandlers(ICoreApplication* coreApp) {
         Callback<IEventHandler<SuspendingEventArgs*>>(
             [](IInspectable*, ISuspendingEventArgs*) -> HRESULT {
                 LogLifecycleEvent(L"CoreApplication Suspending");
+                bandit::playClock.Suspend(true);
                 MarkLaunchSuspendedIfRunning();
                 telemetry::QueueSuspend();
                 return S_OK;
@@ -139,6 +140,7 @@ static void RegisterLifecycleHandlers(ICoreApplication* coreApp) {
         Callback<IEventHandler<IInspectable*>>(
             [](IInspectable*, IInspectable*) -> HRESULT {
                 WriteLog(L"CoreApplication Resuming");
+                bandit::playClock.Suspend(false);
                 ClearLaunchSuspendedMarker();
                 return S_OK;
             }).Get(),
@@ -716,7 +718,6 @@ public:
                 DownloadOptions downloadOptions;
                 downloadOptions.forceRepair = repairDownloads && downloadAttempt == 1;
                 downloadOptions.workerCount=transfer.workers;
-                downloadOptions.bytesPerSecond=transfer.limit ? (1048576ull << (transfer.limit-1)) : 0;
                 transfer.paused=false;
                 transfer.samples.clear();
                 transfer.speed=0;

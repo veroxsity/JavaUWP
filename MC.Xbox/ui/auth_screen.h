@@ -204,6 +204,7 @@ public:
         d2dContext_->BeginDraw();
         d2dContext_->Clear(D2D1::ColorF(pal_.bg));
 
+        if (state.showModsPage) DrawBackdrop(0.91f);
         if (state.hub.page != bandit::Home) DrawDashboard(state);
         else if (state.showModsPage) {
             if (state.modsDetailOpen) DrawModDetail(state);
@@ -227,6 +228,18 @@ public:
             DrawDeviceCode(state);
         }
 
+        const int page = state.showWipeConfirm ? 40 : state.showCrashScreen ? 41 :
+            state.showModsPage ? (state.modsDetailOpen ? 21 : state.modsProfileOpen ? 22 : 20) :
+            state.showRemoteFiles ? 23 : state.showSettings ? 24 : state.showChangelog ? 25 :
+            state.showMainMenu ? 0 : state.showDeviceCode ? 26 : 1+int(state.hub.page);
+        if (!offscreen_ && lastPage_ != page) {
+            changedAt_ = lastPage_ < 0 ? 0 : Now();
+            lastPage_ = page;
+        }
+        if (!offscreen_ && page < 40 && page != 1 && page != 1+int(bandit::Transfer) && Now()-changedAt_<150) {
+            float left = 1.f-float(Now()-changedAt_)/150.f;
+            d2dContext_->FillRectangle(D2D1::RectF(0,0,width_,height_), MakeBrush(pal_.bg,0.56f*left*left));
+        }
         DrawRaccoon(state.raccoonStartedAt);
         FinishDraw();
     }
@@ -301,7 +314,7 @@ private:
 
     void DrawBackdrop(float cover) {
         const D2D1_RECT_F full = D2D1::RectF(0.0f, 0.0f, width_, height_);
-        DrawScreenshots(full);
+        DrawScreenshots(full, 0, 0, {}, true);
         d2dContext_->FillRectangle(full, MakeBrush(pal_.bg, cover));
     }
 
@@ -386,7 +399,8 @@ private:
 
     void FocusRing(D2D1_RECT_F r, float radius) {
         const float off = 5.0f;
-        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), text_, radius + off, 3.0f);
+        StrokeRound(D2D1::RectF(r.left-off,r.top-off,r.right+off,r.bottom+off), MakeBrush(pal_.bg),radius+off,8.f);
+        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), text_, radius + off, 5.0f);
     }
 
     void DrawBrand(const wchar_t* label, ID2D1Brush* brush) {
@@ -591,11 +605,13 @@ private:
 
     void DrawDeviceCode(const AuthUiState& state) {
         DrawBackdrop(0.84f);
-        DrawBrand(L"BANDIT LAUNCHER", muted_);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(.60f,.60f));
+        DrawBanditMark(L_/.60f,T_/.60f);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
 
         const float colRight = L_ + (R_ - L_) * 0.52f;
         const std::wstring title = state.title.empty() ? std::wstring(Tr(L"Microsoft sign-in")) : state.title;
-        DrawText(title.c_str(), displayFormat_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 96.0f, colRight, T_ + 180.0f), text_);
+        DrawText(title.c_str(), tvTitle_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 96.0f, colRight, T_ + 180.0f), text_);
 
         const std::wstring url = state.verificationUri.empty() ? L"microsoft.com/link" : state.verificationUri;
         DrawText(Tr(L"Enter this code at"), leadFormat_.Get(), D2D1::RectF(L_, T_ + 226.0f, colRight, T_ + 262.0f), muted_);
@@ -663,7 +679,8 @@ private:
 
     void DrawRemoteFiles(const AuthUiState& state) {
         DrawBackdrop(0.86f);
-        DrawHeader(Tr(L"Remote Files"));
+        DrawBackChip(L_,T_);
+        DrawText(Tr(L"Remote Files"), tvTitle_.Get(),D2D1::RectF(L_+76,T_-14,R_,T_+68),text_);
 
         // the address only exists inside the translated detail line, so it is picked back out for the qr code
         std::string url;
@@ -703,7 +720,7 @@ private:
         }
         DrawFlow(
             Tr(L"Open the URL and PIN in a browser on your PC or phone.\nImport and export worlds, mods, resource packs, and Modrinth .mrpack files for the active profile."),
-            smallFormat_.Get(), L_, y, textRight - L_, 150.0f, muted_);
+            tvWrap_.Get(), L_, y, textRight - L_, 192.0f, muted_);
 
         if (haveQr) {
             const float pad = 20.0f;
@@ -713,7 +730,7 @@ private:
             DrawText(Tr(L"Scan QR"), centerFormat_.Get(), D2D1::RectF(card.left, card.bottom + 16.0f, card.right, card.bottom + 50.0f), muted_);
         }
 
-        DrawFooter(Tr(L"Select Back, or press B or Escape, to stop sharing and return to the launcher."));
+        DrawFooter(Tr(L"B   Stop sharing and go back"));
     }
 
     void DrawWipeConfirm(const AuthUiState& state) {
@@ -1242,7 +1259,7 @@ private:
         const float mainLeft = railRight + 46.0f;
 
         const D2D1_RECT_F back = DrawBackChip(L_, T_);
-        DrawText(Tr(L"Mods"), titleFormat_.Get(), D2D1::RectF(back.right + 20.0f, T_ - 4.0f, railRight, T_ + 54.0f), text_);
+        DrawText(Tr(L"Mods"), tvTitle_.Get(), D2D1::RectF(back.right + 20.0f, T_ - 14.0f, railRight, T_ + 64.0f), text_);
 
         const float sourceH = 50.0f;
         const float sourceY = T_ + 82.0f;
@@ -1440,7 +1457,7 @@ private:
     ComPtr<IDXGISwapChain1> swapChain_;
     ComPtr<ID2D1Factory1> d2dFactory_;
 public:
-    void ResetHomeImages() { bitmapCache_.clear(); }
+    void ResetHomeImages() { ClearImages(); }
     bool NeedsRecovery() const { return deviceRecoveryNeeded_ || !targetBitmap_; }
     float Width() const { return width_; }
     float Height() const { return height_; }
@@ -1517,7 +1534,14 @@ private:
     std::string remoteQrUrl_;
     QrMatrix remoteQr_;
     QrMatrix curseForgeKeyQr_;
-    std::map<std::wstring, ComPtr<ID2D1Bitmap1>> bitmapCache_;
+    struct CachedImage {
+        ComPtr<ID2D1Bitmap1> bitmap;
+        UINT64 bytes, use;
+    };
+    std::map<std::wstring, CachedImage> bitmapCache_;
+    UINT64 cacheUse_=0, cachedBytes_=0;
+    void ClearImages() { bitmapCache_.clear(); cachedBytes_=0; }
+
     std::vector<std::wstring> screenshotPaths_;
     ULONGLONG screenshotsScanTick_ = 0;
     float width_ = 1280.0f;
@@ -1529,6 +1553,8 @@ private:
     bool presentOkLogged_ = false;
     bool deviceRecoveryNeeded_ = false;
     bool raccoonSheetMissing_ = false;
+    int lastPage_ = -1;
+    ULONGLONG changedAt_ = 0;
     ULONGLONG frozenNow_ = 0;
     bool offscreen_ = false;
 
@@ -1536,7 +1562,7 @@ private:
 
     void ResetDeviceResources() {
         if (d2dContext_) d2dContext_->SetTarget(nullptr);
-        bitmapCache_.clear();
+        ClearImages();
         brushPool_.clear();
         targetBitmap_.Reset();
         d2dContext_.Reset();
@@ -1644,7 +1670,7 @@ private:
         displayScale_ = scale;
         renderWidthPx_ = pixelW;
         renderHeightPx_ = pixelH;
-        bitmapCache_.clear();
+        ClearImages();
         WriteLogF(L"Auth screen resized %.0fx%.0f view, %ux%u backbuffer, scale=%.3f",
             width_, height_, renderWidthPx_, renderHeightPx_, displayScale_);
         return CreateTargetBitmap();
@@ -1850,7 +1876,8 @@ private:
         if (path.empty()) return nullptr;
         auto found = bitmapCache_.find(path);
         if (found != bitmapCache_.end()) {
-            return found->second;
+            found->second.use=++cacheUse_;
+            return found->second.bitmap;
         }
 
         if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -1859,7 +1886,16 @@ private:
 
         ComPtr<ID2D1Bitmap1> bitmap;
         if (LoadBitmapFromFile(path, bitmap)) {
-            bitmapCache_[path] = bitmap;
+            const auto size=bitmap->GetPixelSize();
+            const UINT64 bytes=4ull*size.width*size.height;
+            while(!bitmapCache_.empty() && (cachedBytes_+bytes>128ull*1024*1024 || bitmapCache_.size()>=256)) {
+                auto oldest=std::min_element(bitmapCache_.begin(),bitmapCache_.end(),
+                    [](const auto& x,const auto& y){return x.second.use<y.second.use;});
+                cachedBytes_-=oldest->second.bytes;
+                bitmapCache_.erase(oldest);
+            }
+            bitmapCache_[path]={bitmap,bytes,++cacheUse_};
+            cachedBytes_+=bytes;
             return bitmap;
         }
 

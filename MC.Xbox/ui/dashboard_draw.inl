@@ -309,7 +309,9 @@ void DrawDashboard(const AuthUiState& s) {
             }
             FillRound(RectF(106, 390, 1814, 392), line_, 0);
             label(Tr(L"Last seven days"), bold, 130, 442, 700, 54, text_);
-            graph(122, 564, 1048, 268, false);
+            if (!h.launches)
+                label(Tr(L"Play Minecraft to start tracking activity on this console."),tvWrap_.Get(),130,582,880,170,muted_);
+            else graph(122, 564, 1048, 268, false);
             FillRound(RectF(1196, 446, 1198, 904), line_, 0);
             label(Tr(L"Milestones"), bold, 1252, 442, 530, 54, text_);
             const wchar_t* names[] = {Tr(L"First launch"), Tr(L"Ten launches"), Tr(L"Marathon"), Tr(L"Centurion")};
@@ -397,7 +399,7 @@ void DrawDashboard(const AuthUiState& s) {
             FillRound(RectF(1040, 214, 1042, 894), line_, 0);
             label(Tr(L"Recent transfers"), bold, 1080, 250, 700, 58, text_);
             if (h.history.empty())
-                label(Tr(L"No runtime downloads yet."), bodyFont, 1080, 350, 700, 60, muted_);
+                label(Tr(L"Completed Minecraft downloads will appear here after you play."), tvWrap_.Get(), 1080, 350, 672, 176, muted_);
             for (size_t i = 0; i < h.history.size() && i < 6; ++i) {
                 float y = 336 + 84.f * i;
                 DrawIcon(L"\uE73E", RectF(1078, y, 1132, y + 58), ok_);
@@ -466,11 +468,6 @@ void DrawDashboard(const AuthUiState& s) {
                     label(Tr(L"Left / Right   Change"), bodyFont, 722, 935, 940, 70, text_);
             }
         }
-    }
-    if (h.openedAt && !offscreen_) {
-        float t = (std::min)(1.f, float(GetTickCount64() - h.openedAt) / 175.f);
-        if (t < 1)
-            FillRound(RectF(0, 0, 1920, 1080), MakeBrush(pal_.bg, 0.6f * (1 - t) * (1 - t)), 0);
     }
     d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
 }

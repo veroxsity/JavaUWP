@@ -412,10 +412,13 @@ void DrawDashboard(const AuthUiState& s) {
                   muted_);
             bar(142, 348, 1634, s.progress, accent_);
             label(StorageSizeText(h.speed) + L"/s", heading, 142, 414, 620, 76, text_);
-            label(h.speed && !h.paused
-                      ? TrFormat(L"About {0} seconds left", {std::to_wstring((h.remaining + h.speed - 1) / h.speed)})
-                      : Tr(L"Waiting for data"),
-                  tvRight_.Get(), 916, 414, 860, 76, muted_);
+            const auto seconds = h.speed ? (h.remaining + h.speed - 1) / h.speed : 0;
+            std::wstring wait = Tr(L"Waiting for data");
+            if (h.speed && !h.paused)
+                wait = seconds >= MinutesFrom
+                           ? TrFormat(L"About {0} minutes left", {std::to_wstring((seconds + 30) / 60)})
+                           : TrFormat(L"About {0} seconds left", {std::to_wstring(seconds)});
+            label(wait, tvRight_.Get(), 916, 414, 860, 76, muted_);
             auto peak = 1ull;
             for (auto v : h.samples)
                 peak = (std::max)(peak, v);

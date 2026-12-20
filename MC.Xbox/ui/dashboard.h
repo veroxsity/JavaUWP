@@ -37,6 +37,7 @@ struct Dashboard {
 inline std::wstring Duration(unsigned long long seconds) {
     return std::to_wstring(seconds / 3600) + L"h " + std::to_wstring(seconds / 60 % 60) + L"m";
 }
+constexpr unsigned long long MinutesFrom = 90;
 inline unsigned Accent(int index, unsigned fallback) {
     constexpr unsigned colors[] = {0, 0xFFB468, 0x7FE1B3, 0x87C2FF, 0xC2AAFF, 0xFF879B, 0xFFDB70};
     return index > 0 && index < 7 ? colors[index] : fallback;

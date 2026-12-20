@@ -1055,7 +1055,7 @@ bool EnsureRuntimeDownloads(
             break;
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::this_thread::sleep_for(std::chrono::milliseconds(options.transfer ? 16 : 100));
     }
 
     for (std::thread& worker : workers) {

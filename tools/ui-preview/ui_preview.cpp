@@ -404,6 +404,15 @@ std::vector<Scene> Scenes() {
     const auto home=std::find_if(scenes.begin(),scenes.end(),[](const Scene& scene) {
         return scene.name==L"home";
     })->build;
+    scenes.push_back({L"transfer-long",[] {
+        AuthUiState state=Screen();
+        state.hub.page=bandit::Transfer;
+        state.hub.speed=1ull<<20;
+        state.hub.remaining=1800ull<<20;
+        state.hub.pending=446;
+        state.detail=L"0/446 files   0/1800 MB";
+        return state;
+    }});
     for(auto page:{bandit::Activity,bandit::Downloads}) {
         scenes.push_back({page==bandit::Activity?L"activity-empty":L"downloads-empty",[page]{
             AuthUiState state=Screen();

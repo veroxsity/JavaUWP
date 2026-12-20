@@ -744,6 +744,7 @@
   "Paused": "En pausa",
   "{0} files left": "Quedan {0} archivos",
   "About {0} seconds left": "Quedan unos {0} segundos",
+  "About {0} minutes left": "Quedan unos {0} minutos",
   "Waiting for data": "Esperando datos",
   "Resume": "Reanudar",
   "Pause": "Pausar",

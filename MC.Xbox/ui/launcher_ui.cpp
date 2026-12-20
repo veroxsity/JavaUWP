@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <numeric>
 #include <random>
 #include <thread>
 
@@ -605,12 +606,28 @@ static void ShowChangelogScreen(
     WriteLog(L"Changelog closed");
 }
 
-static bool ConfirmWipe(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
+static bool ConfirmWipe(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state, unsigned long long knownBytes = 0) {
+    if (!knownBytes) {
+        state.showSettings = true;
+        state.settingsNote = Tr(L"Measuring files...");
+        std::atomic<bool> measured{ false };
+        std::thread worker([&]() {
+            knownBytes = DirectoryTreeBytes(GetLocalStateDir());
+            measured = true;
+        });
+        while (!measured.load()) {
+            RenderAuth(renderer, state);
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+        worker.join();
+        state.settingsNote.clear();
+        LauncherMouseInstance().TakeClick();
+    }
     state.showSettings = false;
     state.showWipeConfirm = true;
     state.wipeStage = 0;
     state.wipeSelected = 0;
-    state.wipeBytes = DirectoryTreeBytes(GetLocalStateDir());
+    state.wipeBytes = knownBytes;
 
     bool leftWas = false;
     bool rightWas = false;

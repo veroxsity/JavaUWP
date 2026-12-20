@@ -130,7 +130,7 @@ static DashboardExit OpenDashboard(ICoreWindow* window, AuthScreenRenderer* rend
             }
             if (h.focus == 3) {
                 h.page = bandit::Home;
-                if (ConfirmWipe(window, renderer, state)) {
+                if (ConfirmWipe(window, renderer, state, std::accumulate(h.sizes.begin(), h.sizes.end(), 0ull))) {
                     WipeEverything(renderer, state);
                     return DashboardExit::Wiped;
                 }

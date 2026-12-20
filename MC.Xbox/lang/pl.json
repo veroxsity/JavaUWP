@@ -743,6 +743,7 @@
   "Paused": "Wstrzymano",
   "{0} files left": "Pozostałe pliki: {0}",
   "About {0} seconds left": "Pozostało ok. {0} s",
+  "About {0} minutes left": "Pozostało ok. {0} min",
   "Waiting for data": "Oczekiwanie na dane",
   "Resume": "Wznów",
   "Pause": "Wstrzymaj",

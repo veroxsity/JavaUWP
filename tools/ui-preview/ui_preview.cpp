@@ -252,7 +252,7 @@ AuthUiState Settings(bool reporting, ModSource source, const wchar_t* keyHint, c
     state.settingsConfigured = configured;
     state.settingsInstallId = L"Reporting id 7f3c9a12-4be0-4c51-9d2e-0a61b5e8c3f4";
     state.settingsModSource = source;
-    if(source==ModSource::CurseForge) state.settingsSelected=2;
+    if (source == ModSource::CurseForge) state.settingsSelected = 2;
     state.settingsCurseForgeKeyHint = keyHint;
     state.settingsNote = note;
     return state;
@@ -366,84 +366,84 @@ std::vector<Scene> Scenes() {
         return state;
     } });
 
-    for (auto page : {bandit::Home,bandit::Activity,bandit::Style,bandit::Storage,bandit::Downloads,bandit::Transfer,bandit::Welcome,bandit::Switcher}) {
-        const wchar_t* names[] = { L"home",L"activity",L"appearance",L"storage",L"downloads",L"transfer",L"welcome",L"profiles" };
+    for (auto page : {bandit::Home, bandit::Activity, bandit::Style, bandit::Storage, bandit::Downloads, bandit::Transfer, bandit::Welcome, bandit::Switcher}) {
+        const wchar_t* names[] = {L"home", L"activity", L"appearance", L"storage", L"downloads", L"transfer", L"welcome", L"profiles"};
         scenes.push_back({names[page], [page] {
             AuthUiState s = Screen();
-            s.showMainMenu = page==bandit::Home;
-            s.storageUsedBytes=41ull<<30;
-            s.storageTotalBytes=100ull<<30;
-            auto& h=s.hub;
-            h.page=page;
-            h.user=L"Steve";
-            h.profile=L"Survival";
-            h.version=L"Minecraft 1.21.11   /   Fabric";
-            h.theme=themes::CurrentName();
-            h.recent={{L"a",L"Survival",L"Fabric 1.21.11",28,94042},{L"b",L"Sky Islands",L"Vanilla 1.21.8",9,21800},{L"c",L"Creative",L"NeoForge 1.21.1",5,8420}};
-            h.profiles=h.recent;
-            h.recent[0].target=L"20 Dec   /   Fabric 1.21.11";
-            h.recent[1].target=L"18 Dec   /   Vanilla 1.21.8";
-            h.recent[2].target=L"15 Dec   /   NeoForge 1.21.1";
-            h.nextFile=L"Next   /   lwjgl-3.3.3.jar";
-            h.launches=42;
-            h.seconds=124262;
-            h.week={2700,5400,0,8200,3500,12100,6300};
-            h.weekday=0;
-            h.sizes={9ull<<30,5ull<<30,680ull<<20,92ull<<20,802ull<<20};
-            h.code=L"BL1-bandit-00100";
-            h.history={L"20 Dec   /   1.21.11   /   284 MB",L"18 Dec   /   1.21.8   /   96 MB",L"15 Dec   /   1.21.1   /   412 MB"};
-            h.speed=18ull<<20;
-            h.remaining=390ull<<20;
-            h.pending=142;
-            s.progress=.68f;
-            s.detail=L"304/446 files   828/1218 MB";
-            for(unsigned i=0;i<48;++i) h.samples.push_back((8ull+i%6+i/5+(i*17)%7)<<20);
+            s.showMainMenu = page == bandit::Home;
+            s.storageUsedBytes = 41ull << 30;
+            s.storageTotalBytes = 100ull << 30;
+            auto& h = s.hub;
+            h.page = page;
+            h.user = L"Steve";
+            h.profile = L"Survival";
+            h.version = L"Minecraft 1.21.11   /   Fabric";
+            h.theme = themes::CurrentName();
+            h.recent = {{L"a", L"Survival", L"Fabric 1.21.11", 28, 94042}, {L"b", L"Sky Islands", L"Vanilla 1.21.8", 9, 21800}, {L"c", L"Creative", L"NeoForge 1.21.1", 5, 8420}};
+            h.profiles = h.recent;
+            h.recent[0].target = L"20 Dec   /   Fabric 1.21.11";
+            h.recent[1].target = L"18 Dec   /   Vanilla 1.21.8";
+            h.recent[2].target = L"15 Dec   /   NeoForge 1.21.1";
+            h.nextFile = L"Next   /   lwjgl-3.3.3.jar";
+            h.launches = 42;
+            h.seconds = 124262;
+            h.week = {2700, 5400, 0, 8200, 3500, 12100, 6300};
+            h.weekday = 0;
+            h.sizes = {9ull << 30, 5ull << 30, 680ull << 20, 92ull << 20, 802ull << 20};
+            h.code = L"BL1-bandit-00100";
+            h.history = {L"20 Dec   /   1.21.11   /   284 MB", L"18 Dec   /   1.21.8   /   96 MB", L"15 Dec   /   1.21.1   /   412 MB"};
+            h.speed = 18ull << 20;
+            h.remaining = 390ull << 20;
+            h.pending = 142;
+            s.progress = .68f;
+            s.detail = L"304/446 files   828/1218 MB";
+            for (unsigned i = 0; i < 48; ++i) h.samples.push_back((8ull + i % 6 + i / 5 + (i * 17) % 7) << 20);
             return s;
         }});
     }
-    const auto home=std::find_if(scenes.begin(),scenes.end(),[](const Scene& scene) {
-        return scene.name==L"home";
+    const auto home = std::find_if(scenes.begin(), scenes.end(), [](const Scene& scene) {
+        return scene.name == L"home";
     })->build;
-    scenes.push_back({L"transfer-long",[] {
-        AuthUiState state=Screen();
-        state.hub.page=bandit::Transfer;
-        state.hub.speed=1ull<<20;
-        state.hub.remaining=1800ull<<20;
-        state.hub.pending=446;
-        state.detail=L"0/446 files   0/1800 MB";
+    scenes.push_back({L"transfer-long", [] {
+        AuthUiState state = Screen();
+        state.hub.page = bandit::Transfer;
+        state.hub.speed = 1ull << 20;
+        state.hub.remaining = 1800ull << 20;
+        state.hub.pending = 446;
+        state.detail = L"0/446 files   0/1800 MB";
         return state;
     }});
-    for(auto page:{bandit::Activity,bandit::Downloads}) {
-        scenes.push_back({page==bandit::Activity?L"activity-empty":L"downloads-empty",[page]{
-            AuthUiState state=Screen();
-            state.hub.page=page;
+    for (auto page : {bandit::Activity, bandit::Downloads}) {
+        scenes.push_back({page == bandit::Activity ? L"activity-empty" : L"downloads-empty", [page] {
+            AuthUiState state = Screen();
+            state.hub.page = page;
             return state;
         }});
     }
-    scenes.push_back({L"manage",[home] {
-        auto s=home();
-        s.selectedMenuIndex=bandit::Space;
+    scenes.push_back({L"manage", [home] {
+        auto s = home();
+        s.selectedMenuIndex = bandit::Space;
         return s;
     }});
-    scenes.push_back({L"home-frost",[home] {
-        auto s=home();
+    scenes.push_back({L"home-frost", [home] {
+        auto s = home();
         themes::SetTheme(L"frost");
-        s.hub.page=bandit::Home;
-        s.hub.theme=themes::CurrentName();
-        s.hub.blur=2;
-        s.hub.compact=1;
-        s.selectedMenuIndex=bandit::Looks;
-        s.showMainMenu=true;
+        s.hub.page = bandit::Home;
+        s.hub.theme = themes::CurrentName();
+        s.hub.blur = 2;
+        s.hub.compact = 1;
+        s.selectedMenuIndex = bandit::Looks;
+        s.showMainMenu = true;
         return s;
     }});
-    scenes.push_back({L"home-midnight",[home] {
-        auto s=home();
+    scenes.push_back({L"home-midnight", [home] {
+        auto s = home();
         themes::SetTheme(L"midnight");
-        s.hub.page=bandit::Home;
-        s.hub.theme=themes::CurrentName();
-        s.hub.accent=2;
-        s.selectedMenuIndex=bandit::Mods;
-        s.showMainMenu=true;
+        s.hub.page = bandit::Home;
+        s.hub.theme = themes::CurrentName();
+        s.hub.accent = 2;
+        s.selectedMenuIndex = bandit::Mods;
+        s.showMainMenu = true;
         return s;
     }});
     scenes.push_back({ L"main-menu", [] {
@@ -458,7 +458,7 @@ std::vector<Scene> Scenes() {
     } });
     scenes.push_back({ L"main-menu-storage-full", [] {
         AuthUiState state = Screen();
-        state.selectedMenuIndex=bandit::Space;
+        state.selectedMenuIndex = bandit::Space;
         state.showMainMenu = true;
         state.title = L"Steve";
         state.status = L"Ready to play 1.21.11 Fabric";
@@ -667,32 +667,32 @@ std::vector<Scene> Scenes() {
         state.settingsSelected = 2;
         return state;
     } });
-    scenes.push_back({ L"focus-settings-delete", [] {
+    scenes.push_back({L"focus-settings-delete", [] {
         AuthUiState state = Settings(true, ModSource::Modrinth, L"", L"", true);
         state.settingsSelected = 6;
         return state;
-    } });
-    scenes.push_back({ L"wipe-confirm-first", [] {
+    }});
+    scenes.push_back({L"wipe-confirm-first", [] {
         AuthUiState state;
         state.showWipeConfirm = true;
         state.wipeStage = 0;
         state.wipeBytes = (14ull << 30) + (1574ull << 20);
         return state;
-    } });
-    scenes.push_back({ L"wipe-confirm-final", [] {
+    }});
+    scenes.push_back({L"wipe-confirm-final", [] {
         AuthUiState state;
         state.showWipeConfirm = true;
         state.wipeStage = 1;
         state.wipeSelected = 0;
         state.wipeBytes = (14ull << 30) + (1574ull << 20);
         return state;
-    } });
-    scenes.push_back({ L"wipe-confirm-armed", [] {
+    }});
+    scenes.push_back({L"wipe-confirm-armed", [] {
         AuthUiState state;
-        state.showWipeConfirm=true;
-        state.wipeStage=1;
-        state.wipeSelected=1;
-        state.wipeBytes=(14ull<<30)+(1574ull<<20);
+        state.showWipeConfirm = true;
+        state.wipeStage = 1;
+        state.wipeSelected = 1;
+        state.wipeBytes = (14ull << 30) + (1574ull << 20);
         return state;
     }});
     scenes.push_back({ L"focus-profile-grid", [] {
@@ -792,62 +792,71 @@ std::vector<Scene> Scenes() {
 // every com object the renderer holds has to be released before CoUninitialize, so it lives in here
 bool DashboardChecks(const std::wstring& outDir) {
     using namespace bandit;
-    bool seen[kMainMenuItems]={true};
-    for(int pass=0;pass<kMainMenuItems;++pass) for(int i=0;i<kMainMenuItems;++i) if(seen[i]) {
-        for(int step:{-1,1}) for(int next:{MoveHome(i,step,0),MoveHome(i,0,step)}) {
-            if(next<0 || next>=kMainMenuItems) return false;
-            seen[next]=true;
-        }
-    }
-    for(bool reachable:seen) if(!reachable) return false;
-    if(MoveHome(Play,0,-1)!=Play || MoveHome(News,0,1)!=News || MoveHome(Logout,-1,0)!=Play ||
-       MoveHome(Play,1,0)!=Looks || MoveHome(Looks,0,-1)!=Looks || MoveHome(Play,0,1)!=Mods) return false;
+    bool seen[kMainMenuItems] = {true};
+    for (int pass = 0; pass < kMainMenuItems; ++pass)
+        for (int i = 0; i < kMainMenuItems; ++i)
+            if (seen[i]) {
+                for (int step : {-1, 1})
+                    for (int next : {MoveHome(i, step, 0), MoveHome(i, 0, step)}) {
+                        if (next < 0 || next >= kMainMenuItems) return false;
+                        seen[next] = true;
+                    }
+            }
+    for (bool reachable : seen)
+        if (!reachable) return false;
+    if (MoveHome(Play, 0, -1) != Play || MoveHome(News, 0, 1) != News || MoveHome(Logout, -1, 0) != Play ||
+        MoveHome(Play, 1, 0) != Looks || MoveHome(Looks, 0, -1) != Looks || MoveHome(Play, 0, 1) != Mods) return false;
     PadRepeat held;
-    if(held.Step(1,0)!=1 || held.Step(1,390)!=0 || held.Step(1,404)!=1 ||
-       held.Step(1,405)!=0 || held.Step(-1,406)!=-1) return false;
+    if (held.Step(1, 0) != 1 || held.Step(1, 390) != 0 || held.Step(1, 404) != 1 ||
+        held.Step(1, 405) != 0 || held.Step(-1, 406) != -1) return false;
     Dashboard sample;
-    sample.accent=4; sample.wallpaper=2; sample.dim=5; sample.blur=3; sample.compact=1;
-    sample.limit=5; sample.workers=2;
-    auto code=Code(sample);
+    sample.accent = 4;
+    sample.wallpaper = 2;
+    sample.dim = 5;
+    sample.blur = 3;
+    sample.compact = 1;
+    sample.limit = 5;
+    sample.workers = 2;
+    auto code = Code(sample);
     Dashboard check;
-    if(!Apply(check,code,false) || Code(check)!=code || Apply(check,L"BL1-bandit-99999",false)) return false;
+    if (!Apply(check, code, false) || Code(check) != code || Apply(check, L"BL1-bandit-99999", false)) return false;
 
-    std::wstring temp=outDir+L"\\dashboard-test-"+std::to_wstring(GetCurrentProcessId());
-    if(!CreateDirectoryW(temp.c_str(),nullptr)) return false;
+    std::wstring temp = outDir + L"\\dashboard-test-" + std::to_wstring(GetCurrentProcessId());
+    if (!CreateDirectoryW(temp.c_str(), nullptr)) return false;
     EnsureProfilesInitialized(temp);
-    const auto profile=CreateProfile(temp,L"Upgrade fixture");
-    const auto dir=ProfileGameDir(temp,profile);
-    const auto world=dir+L"\\saves\\Existing\\level.dat";
-    const auto options=dir+L"\\options.txt";
-    const auto mod=ProfileModsDir(temp,profile)+L"\\existing.jar";
-    bool ok=!profile.empty() && SetActiveProfileId(temp,profile) &&
-        WriteTextFile(world,L"world fixture") && WriteTextFile(options,L"music:0.4") && WriteTextFile(mod,L"existing mod");
+    const auto profile = CreateProfile(temp, L"Upgrade fixture");
+    const auto dir = ProfileGameDir(temp, profile);
+    const auto world = dir + L"\\saves\\Existing\\level.dat";
+    const auto options = dir + L"\\options.txt";
+    const auto mod = ProfileModsDir(temp, profile) + L"\\existing.jar";
+    bool ok = !profile.empty() && SetActiveProfileId(temp, profile) &&
+        WriteTextFile(world, L"world fixture") && WriteTextFile(options, L"music:0.4") && WriteTextFile(mod, L"existing mod");
     EnsureProfilesInitialized(temp);
-    LoadActivity(check,temp);
-    LoadOptions(check,temp);
-    ok=ok && check.launches==0 && check.profile==L"Upgrade fixture" && SaveOptions(sample,temp);
-    LoadOptions(check,temp);
-    ok=ok && Code(check)==code && check.limit==5 && check.workers==2;
-    RecordTransfer(check,temp,L"1.21.11",1048576);
-    LoadOptions(check,temp);
-    ok=ok && check.history.size()==1;
-    { Session session(temp,L"test"); }
-    { Session session(temp,L"test"); }
+    LoadActivity(check, temp);
+    LoadOptions(check, temp);
+    ok = ok && check.launches == 0 && check.profile == L"Upgrade fixture" && SaveOptions(sample, temp);
+    LoadOptions(check, temp);
+    ok = ok && Code(check) == code && check.limit == 5 && check.workers == 2;
+    RecordTransfer(check, temp, L"1.21.11", 1048576);
+    LoadOptions(check, temp);
+    ok = ok && check.history.size() == 1;
+    { Session session(temp, L"test"); }
+    { Session session(temp, L"test"); }
     Ledger log(temp);
-    ok=ok && log.sessions[L"test"].launches==2;
-    auto cache=temp+L"\\mesa_cache";
-    ok=ok && EnsureDirectoryTree(cache) && WriteTextFile(cache+L"\\sample.txt",L"cache") &&
-        DirectoryTreeBytes(cache)==5 && DeleteDirectoryContents(cache)==0 &&
-        DirectoryTreeBytes(cache)==0 && DirectoryTreeBytes(temp)>0;
-    ok=ok && GetActiveProfileId(temp)==profile && Read(world)==L"world fixture" &&
-        Read(options)==L"music:0.4" && Read(mod)==L"existing mod";
-    ok=ok && DeleteDirectoryContents(temp)==0 && DirectoryTreeBytes(temp)==0;
+    ok = ok && log.sessions[L"test"].launches == 2;
+    auto cache = temp + L"\\mesa_cache";
+    ok = ok && EnsureDirectoryTree(cache) && WriteTextFile(cache + L"\\sample.txt", L"cache") &&
+        DirectoryTreeBytes(cache) == 5 && DeleteDirectoryContents(cache) == 0 &&
+        DirectoryTreeBytes(cache) == 0 && DirectoryTreeBytes(temp) > 0;
+    ok = ok && GetActiveProfileId(temp) == profile && Read(world) == L"world fixture" &&
+        Read(options) == L"music:0.4" && Read(mod) == L"existing mod";
+    ok = ok && DeleteDirectoryContents(temp) == 0 && DirectoryTreeBytes(temp) == 0;
     return DeleteDirectoryTree(temp) && ok;
 }
 
 int RenderAll(const std::wstring& outDir) {
-    if(!DashboardChecks(outDir)) {
-        fwprintf(stderr,L"Dashboard checks failed\n");
+    if (!DashboardChecks(outDir)) {
+        fwprintf(stderr, L"Dashboard checks failed\n");
         return 1;
     }
     wprintf(L"DASHBOARD_CHECKS_OK\n");
@@ -861,9 +870,12 @@ int RenderAll(const std::wstring& outDir) {
     int failures = 0;
     for (const Scene& scene : Scenes()) {
         themes::SetTheme(L"bandit");
-        auto state=scene.build();
-        renderer.FreezeClock(state.raccoonStartedAt?0:scene.name==L"manage"?48800:
-                             scene.name==L"home-midnight"?83400:scene.name==L"home-frost"?26500:scene.name==L"home"?87500:71000);
+        auto state = scene.build();
+        renderer.FreezeClock(state.raccoonStartedAt ? 0 :
+            scene.name == L"manage" ? 48800 :
+            scene.name == L"home-midnight" ? 83400 :
+            scene.name == L"home-frost" ? 26500 :
+            scene.name == L"home" ? 87500 : 71000);
         renderer.Render(state);
         auto checkRows = [&](float x, std::initializer_list<float> centers) {
             int id = 0;
@@ -875,24 +887,23 @@ int RenderAll(const std::wstring& outDir) {
                 ++id;
             }
         };
-        if (scene.name == L"appearance") checkRows(300, {221,313,405,497,589,681,773,865});
-        if (scene.name == L"storage") checkRows(1450, {342,456,570,808});
-        if (scene.name == L"downloads") checkRows(300, {251,365,510});
-        if (scene.name == L"profiles") checkRows(300, {260,404,548});
+        if (scene.name == L"appearance") checkRows(300, {221, 313, 405, 497, 589, 681, 773, 865});
+        if (scene.name == L"storage") checkRows(1450, {342, 456, 570, 808});
+        if (scene.name == L"downloads") checkRows(300, {251, 365, 510});
+        if (scene.name == L"profiles") checkRows(300, {260, 404, 548});
         if (scene.name == L"welcome" || scene.name == L"transfer") checkRows(220, {965});
-        if (state.showWipeConfirm && (renderer.HitTest(300,810)!=launchhit::kWipeButtonBase ||
-            renderer.HitTest(1300,810)!=launchhit::kWipeButtonBase+1)) ++failures;
+        if (state.showWipeConfirm && (renderer.HitTest(300, 810) != launchhit::kWipeButtonBase || renderer.HitTest(1300, 810) != launchhit::kWipeButtonBase + 1)) ++failures;
         if (state.showSettings && !state.showWipeConfirm) {
-            for(int i=0;i<7;++i) if(renderer.HitTest(300,222.f+101.f*i)!=launchhit::kSettingsRowBase+i) ++failures;
+            for (int i = 0; i < 7; ++i)
+                if (renderer.HitTest(300, 222.f + 101.f * i) != launchhit::kSettingsRowBase + i) ++failures;
         }
-        if(scene.name==L"home" || scene.name==L"manage") {
-            int start=scene.name==L"home"?0:bandit::RowLength;
-            for(int i=0;i<kMainMenuItems;++i) {
+        if (scene.name == L"home" || scene.name == L"manage") {
+            int start = scene.name == L"home" ? 0 : bandit::RowLength;
+            for (int i = 0; i < kMainMenuItems; ++i) {
                 D2D1_RECT_F r{};
-                bool visible=renderer.MainMenuItemRect(i,r);
-                if(visible!=(i>=start && i<start+bandit::RowLength)) ++failures;
-                if(visible && (r.left<96 || r.right>1824 || r.top<54 ||
-                   r.bottom>1026 || r.right<=r.left || r.bottom<=r.top)) ++failures;
+                bool visible = renderer.MainMenuItemRect(i, r);
+                if (visible != (i >= start && i < start + bandit::RowLength)) ++failures;
+                if (visible && (r.left < 96 || r.right > 1824 || r.top < 54 || r.bottom > 1026 || r.right <= r.left || r.bottom <= r.top)) ++failures;
             }
         }
         const std::wstring path = outDir + L"\\" + scene.name + L".png";

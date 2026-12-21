@@ -91,7 +91,7 @@ class Session {
     bool stop_ = false;
     std::thread thread_;
 
-  public:
+public:
     Session(const std::wstring& root, const std::wstring& id)
         : thread_([this, root, id] {
               if (id.empty() || id.find_first_of(L"\r\n\t") != std::wstring::npos)
@@ -110,7 +110,7 @@ class Session {
                   int weekday = 0;
                   log.days[Day(weekday)] += elapsed;
                   e.seconds += elapsed;
-                  start = now - ((now-start)%1000);
+                  start = now - (now - start) % 1000;
                   if (elapsed) log.Flush();
               } while (!stop_);
           }) {}

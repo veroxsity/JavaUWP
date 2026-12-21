@@ -231,14 +231,14 @@ public:
         const int page = state.showWipeConfirm ? 40 : state.showCrashScreen ? 41 :
             state.showModsPage ? (state.modsDetailOpen ? 21 : state.modsProfileOpen ? 22 : 20) :
             state.showRemoteFiles ? 23 : state.showSettings ? 24 : state.showChangelog ? 25 :
-            state.showMainMenu ? 0 : state.showDeviceCode ? 26 : 1+int(state.hub.page);
+            state.showMainMenu ? 0 : state.showDeviceCode ? 26 : 1 + int(state.hub.page);
         if (!offscreen_ && lastPage_ != page) {
             changedAt_ = lastPage_ < 0 ? 0 : Now();
             lastPage_ = page;
         }
-        if (!offscreen_ && page < 40 && page != 1 && page != 1+int(bandit::Transfer) && Now()-changedAt_<150) {
-            float left = 1.f-float(Now()-changedAt_)/150.f;
-            d2dContext_->FillRectangle(D2D1::RectF(0,0,width_,height_), MakeBrush(pal_.bg,0.56f*left*left));
+        if (!offscreen_ && page < 40 && page != 1 && page != 1 + int(bandit::Transfer) && Now() - changedAt_ < 150) {
+            float left = 1.f - float(Now() - changedAt_) / 150.f;
+            d2dContext_->FillRectangle(D2D1::RectF(0, 0, width_, height_), MakeBrush(pal_.bg, 0.56f * left * left));
         }
         DrawRaccoon(state.raccoonStartedAt);
         FinishDraw();
@@ -399,7 +399,7 @@ private:
 
     void FocusRing(D2D1_RECT_F r, float radius) {
         const float off = 5.0f;
-        StrokeRound(D2D1::RectF(r.left-off,r.top-off,r.right+off,r.bottom+off), MakeBrush(pal_.bg),radius+off,8.f);
+        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), MakeBrush(pal_.bg), radius + off, 8.f);
         StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), text_, radius + off, 5.0f);
     }
 
@@ -492,7 +492,7 @@ private:
         }
     }
 
-    #include "dashboard_draw.inl"
+#include "dashboard_draw.inl"
 
     static std::wstring StorageSizeText(unsigned long long bytes) {
         const double gb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
@@ -605,8 +605,8 @@ private:
 
     void DrawDeviceCode(const AuthUiState& state) {
         DrawBackdrop(0.84f);
-        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(.60f,.60f));
-        DrawBanditMark(L_/.60f,T_/.60f);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(.60f, .60f));
+        DrawBanditMark(L_ / .60f, T_ / .60f);
         d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
 
         const float colRight = L_ + (R_ - L_) * 0.52f;
@@ -679,8 +679,8 @@ private:
 
     void DrawRemoteFiles(const AuthUiState& state) {
         DrawBackdrop(0.86f);
-        DrawBackChip(L_,T_);
-        DrawText(Tr(L"Remote Files"), tvTitle_.Get(),D2D1::RectF(L_+76,T_-14,R_,T_+68),text_);
+        DrawBackChip(L_, T_);
+        DrawText(Tr(L"Remote Files"), tvTitle_.Get(), D2D1::RectF(L_ + 76, T_ - 14, R_, T_ + 68), text_);
 
         // the address only exists inside the translated detail line, so it is picked back out for the qr code
         std::string url;
@@ -737,38 +737,36 @@ private:
         const bool last = state.wipeStage >= 1;
 
         using D2D1::RectF;
-        float sx=width_/1920.f,sy=height_/1080.f;
-        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(sx,sy));
-        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"),tvTitle_.Get(),
-            RectF(106,88,1814,190),text_);
-        const auto box=RectF(106,228,1814,698);
-        FillRound(box,surface_,14);
-        FillRound(RectF(106,246,114,682),danger_,4);
-        const std::wstring size = state.wipeBytes == 0
-            ? std::wstring(Tr(L"nothing measurable"))
-            : [&]() {
-                wchar_t buf[64];
-                const double gb = static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0 * 1024.0);
-                if (gb >= 1.0) swprintf_s(buf, L"%.1f GB", gb);
-                else swprintf_s(buf, L"%.0f MB", static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0));
-                return std::wstring(buf);
-            }();
+        float sx = width_ / 1920.f, sy = height_ / 1080.f;
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(sx, sy));
+        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"), tvTitle_.Get(),
+            RectF(106, 88, 1814, 190), text_);
+        const auto box = RectF(106, 228, 1814, 698);
+        FillRound(box, surface_, 14);
+        FillRound(RectF(106, 246, 114, 682), danger_, 4);
+        const std::wstring size = state.wipeBytes == 0 ? std::wstring(Tr(L"nothing measurable")) : [&]() {
+            wchar_t buf[64];
+            const double gb = static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0 * 1024.0);
+            if (gb >= 1.0) swprintf_s(buf, L"%.1f GB", gb);
+            else swprintf_s(buf, L"%.0f MB", static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0));
+            return std::wstring(buf);
+        }();
 
         const std::wstring body = last
-            ? TrFormat(L"Delete {0} from this console now?\n\nYour worlds and screenshots cannot be recovered. Export anything you want to keep through Remote Files first.\n\nYou will be signed out. Game files will download again the next time you play.",{size})
+            ? TrFormat(L"Delete {0} from this console now?\n\nYour worlds and screenshots cannot be recovered. Export anything you want to keep through Remote Files first.\n\nYou will be signed out. Game files will download again the next time you play.", {size})
             : Tr(L"This removes all Bandit data from this console.\n\nProfiles, worlds, screenshots, mods and game settings\nDownloaded Minecraft files, Java and loaders\nLauncher settings, themes, languages and your saved sign-in\n\nYour Microsoft account, Minecraft purchase and the launcher are kept.");
-        DrawText(body.c_str(),tvWrap_.Get(),RectF(150,266,1768,664),text_);
-        for(int i=0;i<2;++i) {
-            float x=106+878.f*i;
-            auto r=RectF(x,766,x+830,880);
-            bool selected=state.wipeSelected==i;
-            FillRound(r,selected?text_:raised_,12);
-            if(selected) StrokeRound(RectF(x-8,758,x+838,888),text_,16,5);
-            const wchar_t* action=i?(last?Tr(L"Delete everything now"):Tr(L"Continue")):(last?Tr(L"Keep my data"):Tr(L"Cancel"));
-            DrawText(action,tvCenter_.Get(),r,selected?MakeBrush(pal_.bg):(i?danger_:text_));
-            RegisterHit(launchhit::kWipeButtonBase+i,RectF(r.left*sx,r.top*sy,r.right*sx,r.bottom*sy));
+        DrawText(body.c_str(), tvWrap_.Get(), RectF(150, 266, 1768, 664), text_);
+        for (int i = 0; i < 2; ++i) {
+            float x = 106 + 878.f * i;
+            auto r = RectF(x, 766, x + 830, 880);
+            bool selected = state.wipeSelected == i;
+            FillRound(r, selected ? text_ : raised_, 12);
+            if (selected) StrokeRound(RectF(x - 8, 758, x + 838, 888), text_, 16, 5);
+            const wchar_t* action = i ? (last ? Tr(L"Delete everything now") : Tr(L"Continue")) : (last ? Tr(L"Keep my data") : Tr(L"Cancel"));
+            DrawText(action, tvCenter_.Get(), r, selected ? MakeBrush(pal_.bg) : (i ? danger_ : text_));
+            RegisterHit(launchhit::kWipeButtonBase + i, RectF(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy));
         }
-        DrawText(Tr(L"A   Confirm        B   Cancel"),tvBody_.Get(),RectF(106,934,1814,1008),text_);
+        DrawText(Tr(L"A   Confirm        B   Cancel"), tvBody_.Get(), RectF(106, 934, 1814, 1008), text_);
         d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 
@@ -1539,8 +1537,11 @@ private:
         UINT64 bytes, use;
     };
     std::map<std::wstring, CachedImage> bitmapCache_;
-    UINT64 cacheUse_=0, cachedBytes_=0;
-    void ClearImages() { bitmapCache_.clear(); cachedBytes_=0; }
+    UINT64 cacheUse_ = 0, cachedBytes_ = 0;
+    void ClearImages() {
+        bitmapCache_.clear();
+        cachedBytes_ = 0;
+    }
 
     std::vector<std::wstring> screenshotPaths_;
     ULONGLONG screenshotsScanTick_ = 0;
@@ -1876,7 +1877,7 @@ private:
         if (path.empty()) return nullptr;
         auto found = bitmapCache_.find(path);
         if (found != bitmapCache_.end()) {
-            found->second.use=++cacheUse_;
+            found->second.use = ++cacheUse_;
             return found->second.bitmap;
         }
 
@@ -1886,16 +1887,16 @@ private:
 
         ComPtr<ID2D1Bitmap1> bitmap;
         if (LoadBitmapFromFile(path, bitmap)) {
-            const auto size=bitmap->GetPixelSize();
-            const UINT64 bytes=4ull*size.width*size.height;
-            while(!bitmapCache_.empty() && (cachedBytes_+bytes>128ull*1024*1024 || bitmapCache_.size()>=256)) {
-                auto oldest=std::min_element(bitmapCache_.begin(),bitmapCache_.end(),
-                    [](const auto& x,const auto& y){return x.second.use<y.second.use;});
-                cachedBytes_-=oldest->second.bytes;
+            const auto size = bitmap->GetPixelSize();
+            const UINT64 bytes = 4ull * size.width * size.height;
+            while (!bitmapCache_.empty() && (cachedBytes_ + bytes > 128ull * 1024 * 1024 || bitmapCache_.size() >= 256)) {
+                auto oldest = std::min_element(bitmapCache_.begin(), bitmapCache_.end(),
+                    [](const auto& x, const auto& y) { return x.second.use < y.second.use; });
+                cachedBytes_ -= oldest->second.bytes;
                 bitmapCache_.erase(oldest);
             }
-            bitmapCache_[path]={bitmap,bytes,++cacheUse_};
-            cachedBytes_+=bytes;
+            bitmapCache_[path] = {bitmap, bytes, ++cacheUse_};
+            cachedBytes_ += bytes;
             return bitmap;
         }
 
@@ -1924,9 +1925,9 @@ private:
             return false;
         }
 
-        UINT pixelsX=0,pixelsY=0;
-        if(FAILED(frame->GetSize(&pixelsX,&pixelsY)) || !pixelsX || !pixelsY ||
-           pixelsX>8192 || pixelsY>8192 || static_cast<UINT64>(pixelsX)*pixelsY>16777216) return false;
+        UINT pixelsX = 0, pixelsY = 0;
+        if (FAILED(frame->GetSize(&pixelsX, &pixelsY)) || !pixelsX || !pixelsY ||
+            pixelsX > 8192 || pixelsY > 8192 || static_cast<UINT64>(pixelsX) * pixelsY > 16777216) return false;
         ComPtr<IWICFormatConverter> converter;
         hr = wicFactory_->CreateFormatConverter(converter.GetAddressOf());
         if (FAILED(hr)) {
@@ -1935,11 +1936,11 @@ private:
         }
 
         ComPtr<IWICBitmapScaler> scaled;
-        IWICBitmapSource* source=frame.Get();
-        if(pixelsX==4096 && pixelsY==4096 && path.find(L"\\Assets\\screenshots\\panorama_")!=std::wstring::npos &&
-           SUCCEEDED(wicFactory_->CreateBitmapScaler(scaled.GetAddressOf())) &&
-           SUCCEEDED(scaled->Initialize(frame.Get(),2048,2048,WICBitmapInterpolationModeLinear)))
-            source=scaled.Get();
+        IWICBitmapSource* source = frame.Get();
+        if (pixelsX == 4096 && pixelsY == 4096 && path.find(L"\\Assets\\screenshots\\panorama_") != std::wstring::npos &&
+            SUCCEEDED(wicFactory_->CreateBitmapScaler(scaled.GetAddressOf())) &&
+            SUCCEEDED(scaled->Initialize(frame.Get(), 2048, 2048, WICBitmapInterpolationModeLinear)))
+            source = scaled.Get();
         hr = converter->Initialize(
             source,
             GUID_WICPixelFormat32bppPBGRA,
@@ -1983,7 +1984,7 @@ private:
     }
 
 
-    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY, int blur=0) {
+    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY, int blur = 0) {
         if (!bitmap) return;
 
         const D2D1_SIZE_F size = bitmap->GetSize();
@@ -2019,23 +2020,23 @@ private:
             centerX + cropW * 0.5f,
             centerY + cropH * 0.5f);
 
-        if(blur) {
+        if (blur) {
             ComPtr<ID2D1Effect> filter;
-            if(SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1GaussianBlur,filter.GetAddressOf()))) {
-                filter->SetInput(0,bitmap);
-                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,blur*3.f);
-                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE,D2D1_BORDER_MODE_HARD);
+            if (SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1GaussianBlur, filter.GetAddressOf()))) {
+                filter->SetInput(0, bitmap);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, blur * 3.f);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
                 ComPtr<ID2D1Effect> fade;
-                if(SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1ColorMatrix,fade.GetAddressOf()))) {
-                    fade->SetInputEffect(0,filter.Get());
+                if (SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1ColorMatrix, fade.GetAddressOf()))) {
+                    fade->SetInputEffect(0, filter.Get());
                     fade->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
-                        D2D1::Matrix5x4F(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,opacity, 0,0,0,0));
+                        D2D1::Matrix5x4F(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, opacity, 0, 0, 0, 0));
                     D2D1_MATRIX_3X2_F saved;
                     d2dContext_->GetTransform(&saved);
-                    auto transform=D2D1::Matrix3x2F::Scale(destW/cropW,destH/cropH) *
-                        D2D1::Matrix3x2F::Translation(rect.left,rect.top);
-                    d2dContext_->SetTransform(transform*saved);
-                    d2dContext_->DrawImage(fade.Get(),D2D1::Point2F(0,0),source);
+                    auto transform = D2D1::Matrix3x2F::Scale(destW / cropW, destH / cropH) *
+                        D2D1::Matrix3x2F::Translation(rect.left, rect.top);
+                    d2dContext_->SetTransform(transform * saved);
+                    d2dContext_->DrawImage(fade.Get(), D2D1::Point2F(0, 0), source);
                     d2dContext_->SetTransform(saved);
                     return;
                 }
@@ -2044,13 +2045,13 @@ private:
         d2dContext_->DrawBitmap(bitmap, rect, opacity, D2D1_INTERPOLATION_MODE_LINEAR, source);
     }
 
-    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur=0, const std::wstring& customPath={}, bool landscape=false) {
+    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur = 0, const std::wstring& customPath = {}, bool landscape = false) {
         if (wallpaper == 2) return;
         if (wallpaper == 3 || wallpaper == 4) {
             auto custom = GetCachedBitmap(customPath);
             if (custom) {
-                float drift=wallpaper==4 ? sinf(float(Now()%36000)*0.000174532925f) : 0.f;
-                DrawBitmapCover(custom.Get(), rect, 1, wallpaper==4?1.08f:1.f, drift, 0,blur);
+                float drift = wallpaper == 4 ? sinf(float(Now() % 36000) * 0.000174532925f) : 0.f;
+                DrawBitmapCover(custom.Get(), rect, 1, wallpaper == 4 ? 1.08f : 1.f, drift, 0, blur);
                 return;
             }
         }
@@ -2071,8 +2072,8 @@ private:
             for (int i = 0; i < 2; ++i) {
                 float x = left + side * i;
                 if (x >= rect.right) break;
-                auto bitmap = GetCachedBitmap(screenshotPaths_[(face+i)%4]);
-                if (bitmap) DrawBitmapCover(bitmap.Get(),D2D1::RectF(x-1.f,top,x+side+1.f,top+side),1,1,0,0,blur);
+                auto bitmap = GetCachedBitmap(screenshotPaths_[(face + i) % 4]);
+                if (bitmap) DrawBitmapCover(bitmap.Get(), D2D1::RectF(x - 1.f, top, x + side + 1.f, top + side), 1, 1, 0, 0, blur);
             }
             return;
         }
@@ -2087,10 +2088,10 @@ private:
         const float easedFade = static_cast<float>(fade * fade * (3.0 - 2.0 * fade));
 
         ComPtr<ID2D1Bitmap1> cur = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(idx)]);
-        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f,blur);
+        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f, blur);
         if (easedFade > 0.0f && total > 1) {
             ComPtr<ID2D1Bitmap1> nxt = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(nextIdx)]);
-            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f,blur);
+            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f, blur);
         }
     }
 

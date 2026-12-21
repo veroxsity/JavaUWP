@@ -436,7 +436,7 @@ static std::wstring ExtendedPath(const std::wstring& path) {
 
 static bool DeleteDirectoryTreeExtended(const std::wstring& path) {
     const DWORD attrs = GetFileAttributesW(path.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES) return GetLastError()==ERROR_FILE_NOT_FOUND || GetLastError()==ERROR_PATH_NOT_FOUND;
+    if (attrs == INVALID_FILE_ATTRIBUTES) return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
     if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return false;
     if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
         SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -448,7 +448,7 @@ static bool DeleteDirectoryTreeExtended(const std::wstring& path) {
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-            if(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
             const std::wstring child = path + L"\\" + fd.cFileName;
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 DeleteDirectoryTreeExtended(child);
@@ -490,21 +490,24 @@ static unsigned long long DirectoryBytesExtended(const std::wstring& path) {
 
 unsigned long long DirectoryTreeBytes(const std::wstring& path) {
     if (path.empty() || path.size() < 4) return 0;
-    if(GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return 0;
+    if (GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return 0;
     return DirectoryBytesExtended(ExtendedPath(path));
 }
 
 int DeleteDirectoryContents(const std::wstring& path) {
     if (path.empty() || path.size() < 4) return -1;
     const std::wstring root = ExtendedPath(path);
-    if(GetFileAttributesW(root.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return -1;
+    if (GetFileAttributesW(root.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return -1;
     int failed = 0;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((root + L"\\*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return GetLastError()==ERROR_FILE_NOT_FOUND ? 0 : -1;
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND ? 0 : -1;
     do {
         if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-        if(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) { ++failed; continue; }
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+            ++failed;
+            continue;
+        }
         const std::wstring child = root + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             if (!DeleteDirectoryTreeExtended(child)) ++failed;
@@ -513,7 +516,7 @@ int DeleteDirectoryContents(const std::wstring& path) {
             if (!DeleteFileW(child.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) ++failed;
         }
     } while (FindNextFileW(h, &fd));
-    if(GetLastError()!=ERROR_NO_MORE_FILES) ++failed;
+    if (GetLastError() != ERROR_NO_MORE_FILES) ++failed;
     FindClose(h);
     return failed;
 }

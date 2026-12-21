@@ -12,7 +12,11 @@ public:
 
     void Update(float renderWidth, float renderHeight);
     bool TakeClick();
-    bool TakeContext() { bool value=context_; context_=false; return value; }
+    bool TakeContext() {
+        bool value = context_;
+        context_ = false;
+        return value;
+    }
     float TakeWheel();
 
 private:
@@ -28,7 +32,7 @@ private:
     float x_ = 0.0f;
     float y_ = 0.0f;
     bool prevLeftDown_ = false;
-    bool context_=false;
+    bool context_ = false;
     bool clickLatched_ = false;
     float wheel_ = 0.0f;
 };

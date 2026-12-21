@@ -269,7 +269,6 @@ void DrawDashboard(const AuthUiState& s) {
         if (avatar)
             DrawIconTile(h.avatar, RectF(1748, 936, 1816, 1004), 8, L"\uE77B");
     } else {
-
         const wchar_t* titles[] = {L"",
                                    Tr(L"Activity"),
                                    Tr(L"Appearance"),
@@ -310,8 +309,9 @@ void DrawDashboard(const AuthUiState& s) {
             FillRound(RectF(106, 390, 1814, 392), line_, 0);
             label(Tr(L"Last seven days"), bold, 130, 442, 700, 54, text_);
             if (!h.launches)
-                label(Tr(L"Play Minecraft to start tracking activity on this console."),tvWrap_.Get(),130,582,880,170,muted_);
-            else graph(122, 564, 1048, 268, false);
+                label(Tr(L"Play Minecraft to start tracking activity on this console."), tvWrap_.Get(), 130, 582, 880, 170, muted_);
+            else
+                graph(122, 564, 1048, 268, false);
             FillRound(RectF(1196, 446, 1198, 904), line_, 0);
             label(Tr(L"Milestones"), bold, 1252, 442, 530, 54, text_);
             const wchar_t* names[] = {Tr(L"First launch"), Tr(L"Ten launches"), Tr(L"Marathon"), Tr(L"Centurion")};
@@ -332,7 +332,7 @@ void DrawDashboard(const AuthUiState& s) {
             const wchar_t* accents[] = {Tr(L"Theme default"), Tr(L"Apricot"), Tr(L"Mint"), Tr(L"Sky"),
                                         Tr(L"Lilac"),         Tr(L"Rose"),    Tr(L"Honey")};
             row(0, 184, Tr(L"Theme"), h.theme);
-            row(1, 276, Tr(L"Accent color"), accents[h.accent]);
+            row(1, 276, Tr(L"Accent colour"), accents[h.accent]);
             row(2, 368, Tr(L"Background"), backgrounds[h.wallpaper]);
             row(3, 460, Tr(L"Background dimming"), std::to_wstring(h.dim * 12) + L"%");
             row(4, 552, Tr(L"Layout"), h.compact ? Tr(L"Compact") : Tr(L"Standard"));

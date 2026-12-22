@@ -854,6 +854,33 @@ bool DashboardChecks(const std::wstring& outDir) {
     return DeleteDirectoryTree(temp) && ok;
 }
 
+int CountInLog(const std::wstring& text) {
+    std::vector<unsigned char> bytes;
+    if (!ReadBinaryFileLimited(GetExecutableDir() + L"\\mc_launch.log", bytes, 64 * 1024 * 1024)) return 0;
+    bytes.push_back(0);
+    const std::wstring log = a2w(reinterpret_cast<const char*>(bytes.data()));
+    int count = 0;
+    for (size_t at = log.find(text); at != std::wstring::npos; at = log.find(text, at + text.size())) ++count;
+    return count;
+}
+
+bool DamagedPictureCheck(AuthScreenRenderer& renderer, const std::wstring& outDir) {
+    const std::wstring picture = outDir + L"\\damaged-picture.tmp";
+    const std::wstring message = L"Bitmap decoder failed " + picture;
+    AuthUiState state = Screen();
+    state.showMainMenu = true;
+    state.hub.wallpaper = 3;
+    state.hub.background = picture;
+    const int before = CountInLog(message);
+    bool ok = WriteTextFile(picture, L"not a picture");
+    for (int i = 0; i < 5; ++i) renderer.Render(state);
+    ok = ok && CountInLog(message) == before + 1;
+    ok = ok && WriteTextFile(picture, L"still not a picture");
+    for (int i = 0; i < 5; ++i) renderer.Render(state);
+    ok = ok && CountInLog(message) == before + 2;
+    return DeleteFileW(picture.c_str()) && ok;
+}
+
 int RenderAll(const std::wstring& outDir) {
     if (!DashboardChecks(outDir)) {
         fwprintf(stderr, L"Dashboard checks failed\n");
@@ -868,6 +895,10 @@ int RenderAll(const std::wstring& outDir) {
     }
 
     int failures = 0;
+    if (!DamagedPictureCheck(renderer, outDir)) {
+        fwprintf(stderr, L"Damaged picture is loaded more than once\n");
+        ++failures;
+    }
     for (const Scene& scene : Scenes()) {
         themes::SetTheme(L"bandit");
         auto state = scene.build();

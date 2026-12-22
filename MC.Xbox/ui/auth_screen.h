@@ -1536,10 +1536,18 @@ private:
         ComPtr<ID2D1Bitmap1> bitmap;
         UINT64 bytes, use;
     };
+    struct FileStamp {
+        ULONGLONG written = 0, size = 0;
+        bool operator==(const FileStamp& other) const {
+            return written == other.written && size == other.size;
+        }
+    };
     std::map<std::wstring, CachedImage> bitmapCache_;
+    std::map<std::wstring, FileStamp> failedImages_;
     UINT64 cacheUse_ = 0, cachedBytes_ = 0;
     void ClearImages() {
         bitmapCache_.clear();
+        failedImages_.clear();
         cachedBytes_ = 0;
     }
 
@@ -1881,9 +1889,15 @@ private:
             return found->second.bitmap;
         }
 
-        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        WIN32_FILE_ATTRIBUTE_DATA info{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) {
             return nullptr;
         }
+        const FileStamp stamp{
+            (static_cast<ULONGLONG>(info.ftLastWriteTime.dwHighDateTime) << 32) | info.ftLastWriteTime.dwLowDateTime,
+            (static_cast<ULONGLONG>(info.nFileSizeHigh) << 32) | info.nFileSizeLow};
+        auto failed = failedImages_.find(path);
+        if (failed != failedImages_.end() && failed->second == stamp) return nullptr;
 
         ComPtr<ID2D1Bitmap1> bitmap;
         if (LoadBitmapFromFile(path, bitmap)) {
@@ -1897,9 +1911,11 @@ private:
             }
             bitmapCache_[path] = {bitmap, bytes, ++cacheUse_};
             cachedBytes_ += bytes;
+            failedImages_.erase(path);
             return bitmap;
         }
 
+        if (wicFactory_ && d2dContext_) failedImages_[path] = stamp;
         return nullptr;
     }
 
@@ -1927,7 +1943,10 @@ private:
 
         UINT pixelsX = 0, pixelsY = 0;
         if (FAILED(frame->GetSize(&pixelsX, &pixelsY)) || !pixelsX || !pixelsY ||
-            pixelsX > 8192 || pixelsY > 8192 || static_cast<UINT64>(pixelsX) * pixelsY > 16777216) return false;
+            pixelsX > 8192 || pixelsY > 8192 || static_cast<UINT64>(pixelsX) * pixelsY > 16777216) {
+            WriteLogF(L"Bitmap size not usable %s %ux%u", path.c_str(), pixelsX, pixelsY);
+            return false;
+        }
         ComPtr<IWICFormatConverter> converter;
         hr = wicFactory_->CreateFormatConverter(converter.GetAddressOf());
         if (FAILED(hr)) {

@@ -196,7 +196,7 @@ public:
         hitRegions_.clear();
         BeginPaint();
         if (state.hub.accent) {
-            pal_.accent = bandit::Accent(state.hub.accent, pal_.accent);
+            pal_.accent = bandit::Accent(state.hub.accent, pal_.accent, pal_.bg);
             accent_ = MakeBrush(pal_.accent);
             accentSoft_ = MakeBrush(pal_.accent, 0.16f);
         }

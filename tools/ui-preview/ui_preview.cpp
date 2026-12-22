@@ -436,6 +436,16 @@ std::vector<Scene> Scenes() {
         s.showMainMenu = true;
         return s;
     }});
+    const auto appearance = std::find_if(scenes.begin(), scenes.end(), [](const Scene& scene) {
+        return scene.name == L"appearance";
+    })->build;
+    scenes.push_back({L"appearance-frost", [appearance] {
+        auto s = appearance();
+        themes::SetTheme(L"frost");
+        s.hub.theme = themes::CurrentName();
+        s.hub.accent = 6;
+        return s;
+    }});
     scenes.push_back({L"home-midnight", [home] {
         auto s = home();
         themes::SetTheme(L"midnight");
@@ -790,8 +800,33 @@ std::vector<Scene> Scenes() {
 }
 
 // every com object the renderer holds has to be released before CoUninitialize, so it lives in here
+double Luminance(unsigned color) {
+    auto channel = [&](int shift) {
+        const double value = (color >> shift & 255) / 255.0;
+        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+}
+
+bool AccentsReadable() {
+    for (const auto& theme : themes::Themes()) {
+        themes::SetTheme(theme.id);
+        const auto palette = themes::Current();
+        for (int i = 1; i < 7; ++i) {
+            const double a = Luminance(bandit::Accent(i, 0, palette.bg));
+            const double b = Luminance(palette.bg);
+            if (((std::max)(a, b) + 0.05) / ((std::min)(a, b) + 0.05) < 4.5) {
+                fwprintf(stderr, L"Accent %d is hard to read on %s\n", i, theme.id.c_str());
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool DashboardChecks(const std::wstring& outDir) {
     using namespace bandit;
+    if (!AccentsReadable()) return false;
     bool seen[kMainMenuItems] = {true};
     for (int pass = 0; pass < kMainMenuItems; ++pass)
         for (int i = 0; i < kMainMenuItems; ++i)

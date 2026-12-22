@@ -38,9 +38,16 @@ inline std::wstring Duration(unsigned long long seconds) {
     return std::to_wstring(seconds / 3600) + L"h " + std::to_wstring(seconds / 60 % 60) + L"m";
 }
 constexpr unsigned long long MinutesFrom = 90;
-inline unsigned Accent(int index, unsigned fallback) {
+inline unsigned Accent(int index, unsigned fallback, unsigned background) {
     constexpr unsigned colors[] = {0, 0xFFB468, 0x7FE1B3, 0x87C2FF, 0xC2AAFF, 0xFF879B, 0xFFDB70};
-    return index > 0 && index < 7 ? colors[index] : fallback;
+    if (index < 1 || index > 6)
+        return fallback;
+    const unsigned color = colors[index];
+    const unsigned brightness = ((background >> 16 & 255) * 299 + (background >> 8 & 255) * 587 + (background & 255) * 114) / 1000;
+    if (brightness < 128)
+        return color;
+    auto darker = [&](int shift) { return (color >> shift & 255) * 45 / 100 << shift; };
+    return darker(16) | darker(8) | darker(0);
 }
 inline std::wstring Rate(int limit) {
     return std::to_wstring(1 << (std::clamp(limit, 1, 7) - 1)) + L" MB/s";

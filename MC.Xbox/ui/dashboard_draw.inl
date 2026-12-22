@@ -343,7 +343,7 @@ void DrawDashboard(const AuthUiState& s) {
             label(Tr(L"Current palette"), bold, 1100, 224, 670, 66, text_);
             for (int i = 0; i < 7; ++i) {
                 float x = 1140 + i * 96.f;
-                FillCircle(x, 363, 32, i ? MakeBrush(Accent(i, 0)) : MakeBrush(themes::Current().accent));
+                FillCircle(x, 363, 32, MakeBrush(Accent(i, themes::Current().accent, pal_.bg)));
                 if (i == h.accent)
                     StrokeRound(RectF(x - 40, 323, x + 40, 403), text_, 40, 5);
             }

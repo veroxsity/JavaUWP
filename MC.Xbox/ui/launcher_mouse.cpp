@@ -19,6 +19,8 @@ float g_nativeWindowW = 0.0f;
 float g_nativeWindowH = 0.0f;
 bool g_nativeLeftDown = false;
 bool g_nativeClickPending = false;
+bool g_nativeRightDown = false;
+bool g_nativeContextPending = false;
 int g_nativeWheelDelta = 0;
 ULONGLONG g_lastUiUpdate = 0;
 constexpr float kWheelDeltaPerNotch = 120.0f;
@@ -86,6 +88,14 @@ void LauncherMouseNativeLeftButton(bool down) {
     ReleaseSRWLockExclusive(&g_nativeLock);
 }
 
+void LauncherMouseNativeRightButton(bool down) {
+    AcquireSRWLockExclusive(&g_nativeLock);
+    g_nativeSeen = true;
+    if (down && !g_nativeRightDown) g_nativeContextPending = true;
+    g_nativeRightDown = down;
+    ReleaseSRWLockExclusive(&g_nativeLock);
+}
+
 void LauncherMouseNativeWheel(int wheelDelta) {
     AcquireSRWLockExclusive(&g_nativeLock);
     g_nativeSeen = true;
@@ -108,8 +118,10 @@ void LauncherMouse::Update(float renderWidth, float renderHeight) {
     const float w = g_nativeWindowW;
     const float h = g_nativeWindowH;
     const bool click = g_nativeClickPending;
+    const bool context = g_nativeContextPending;
     const int wheel = g_nativeWheelDelta;
     g_nativeClickPending = false;
+    g_nativeContextPending = false;
     g_nativeWheelDelta = 0;
     g_nativeRawX = 0.0f;
     g_nativeRawY = 0.0f;
@@ -134,6 +146,7 @@ void LauncherMouse::Update(float renderWidth, float renderHeight) {
     if (x_ > renderWidth) x_ = renderWidth;
     if (y_ > renderHeight) y_ = renderHeight;
     if (click) clickLatched_ = true;
+    if (context) context_ = true;
     wheel_ += static_cast<float>(wheel) / kWheelDeltaPerNotch;
 }
 

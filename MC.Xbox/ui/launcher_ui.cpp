@@ -1,4 +1,5 @@
 #include "launcher_ui.h"
+#include "dashboard_data.h"
 
 #include "mod_source.h"
 
@@ -16,7 +17,9 @@
 #include "telemetry.h"
 #include "update_check.h"
 
+#include <atomic>
 #include <chrono>
+#include <numeric>
 #include <random>
 #include <thread>
 
@@ -315,6 +318,7 @@ static void ShowCrashScreen(ICoreWindow* window, AuthScreenRenderer* renderer, A
         ? Tr(L"You can change this later, and reading the crash never sends anything.")
         : Tr(L"Press B or select Dismiss to carry on.");
 
+    WaitForMenuKeysReleased(window, renderer, state);
     bool leftWas = false;
     bool rightWas = false;
     bool selectWas = false;
@@ -496,6 +500,7 @@ static void ShowChangelogScreen(
     bool rightWas = false;
     bool selectWas = false;
     bool backWas = false;
+    WaitForMenuKeysReleased(window, renderer, state);
     int scrollDirWas = 0;
     ULONGLONG nextScrollAt = 0;
 
@@ -601,8 +606,142 @@ static void ShowChangelogScreen(
     WriteLog(L"Changelog closed");
 }
 
-static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
-    constexpr int kSettingsRows = 8;
+static bool ConfirmWipe(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state, unsigned long long knownBytes = 0) {
+    if (!knownBytes) {
+        state.showSettings = true;
+        state.settingsNote = Tr(L"Measuring files...");
+        std::atomic<bool> measured{false};
+        std::thread worker([&]() {
+            knownBytes = DirectoryTreeBytes(GetLocalStateDir());
+            measured = true;
+        });
+        while (!measured.load()) {
+            RenderAuth(renderer, state);
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+        worker.join();
+        state.settingsNote.clear();
+        LauncherMouseInstance().TakeClick();
+    }
+    state.showSettings = false;
+    state.showWipeConfirm = true;
+    state.wipeStage = 0;
+    state.wipeSelected = 0;
+    state.wipeBytes = knownBytes;
+
+    bool leftWas = false;
+    bool rightWas = false;
+    bool selectWas = true;
+    bool backWas = true;
+    bool confirmed = false;
+
+    while (true) {
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+
+        LauncherMouse& mouse = LauncherMouseInstance();
+        int clicked = -1;
+        bool clickedBack = false;
+        if (mouse.Visible() && mouse.TakeClick()) {
+            const int hit = renderer->HitTest(mouse.X(), mouse.Y());
+            if (hit == launchhit::kBack) clickedBack = true;
+            if (hit >= launchhit::kWipeButtonBase && hit < launchhit::kWipeButtonBase + 2) {
+                clicked = hit - launchhit::kWipeButtonBase;
+            }
+        }
+
+        const bool leftDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Left,
+            ABI::Windows::System::VirtualKey_GamepadDPadLeft,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickLeft
+        });
+        const bool rightDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Right,
+            ABI::Windows::System::VirtualKey_GamepadDPadRight,
+            ABI::Windows::System::VirtualKey_GamepadLeftThumbstickRight
+        });
+        const bool selectDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Enter,
+            ABI::Windows::System::VirtualKey_Space,
+            ABI::Windows::System::VirtualKey_GamepadA
+        });
+        const bool backDown = AnyVirtualKeyDown(window, {
+            ABI::Windows::System::VirtualKey_Escape,
+            ABI::Windows::System::VirtualKey_GamepadB
+        });
+
+        if (leftDown && !leftWas) state.wipeSelected = 0;
+        if (rightDown && !rightWas) state.wipeSelected = 1;
+
+        if ((backDown && !backWas) || clickedBack) break;
+
+        const int pressed = clicked >= 0 ? clicked : ((selectDown && !selectWas) ? state.wipeSelected : -1);
+        if (pressed == 0) break;
+        if (pressed == 1) {
+            if (state.wipeStage == 0) {
+                state.wipeStage = 1;
+                state.wipeSelected = 0;
+            } else {
+                confirmed = true;
+                break;
+            }
+        }
+
+        leftWas = leftDown;
+        rightWas = rightDown;
+        selectWas = selectDown;
+        backWas = backDown;
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+
+    state.showWipeConfirm = false;
+    state.showSettings = true;
+    return confirmed;
+}
+
+static bool WipeEverything(AuthScreenRenderer* renderer, AuthUiState& state) {
+    WriteLog(L"Delete everything confirmed");
+    StopRemoteFileServer();
+    state.showSettings = false;
+    state.showMainMenu = false;
+    state.status = Tr(L"Deleting everything");
+    state.detail = Tr(L"Please keep the launcher open. This can take a few minutes.");
+    state.progress = 0.0f;
+    state.isError = false;
+
+    const std::wstring root = GetLocalStateDir();
+    std::atomic<bool> done{false};
+    std::atomic<int> failed{0};
+    std::thread worker([&]() {
+        failed = root.empty() ? -1 : DeleteDirectoryContents(root);
+        done = true;
+    });
+    while (!done.load()) {
+        state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
+        RenderAuth(renderer, state);
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    worker.join();
+
+    ClearRefreshToken();
+    state.progress = 1.0f;
+    if (failed.load() != 0) {
+        state.isError = true;
+        state.status = Tr(L"Some files could not be deleted");
+        state.detail = Tr(L"Close and reopen the launcher, then try again.");
+    } else {
+        state.status = Tr(L"Everything was deleted");
+        state.detail = L"";
+    }
+    RenderAuth(renderer, state);
+    SleepWithAuthUi(renderer, state, 2500);
+    state.isError = false;
+    return true;
+}
+
+static bool ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, AuthUiState& state) {
+    constexpr int kSettingsRows = 9;
+    bool wiped = false;
     WriteLog(L"Settings page opened");
 
     state.showMainMenu = false;
@@ -627,10 +766,10 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
     themes::Reload();
     state.settingsThemeName = themes::CurrentName();
 
-    bool upWas = false;
-    bool downWas = false;
     bool leftWas = false;
     bool rightWas = false;
+    WaitForMenuKeysReleased(window, renderer, state);
+    bandit::PadRepeat repeat;
     bool selectWas = false;
     bool backWas = false;
 
@@ -679,16 +818,16 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
             ABI::Windows::System::VirtualKey_GamepadB
         });
 
-        if (upDown && !upWas) {
-            state.settingsSelected = (state.settingsSelected + kSettingsRows - 1) % kSettingsRows;
-        }
-        if (downDown && !downWas) {
-            state.settingsSelected = (state.settingsSelected + 1) % kSettingsRows;
+        if (clicked >= 0) state.settingsSelected = clicked;
+        int step = repeat.Step(int(downDown) - int(upDown), GetTickCount64());
+        if (step) {
+            state.settingsSelected = std::clamp(state.settingsSelected + step, 0, kSettingsRows - 1);
+            state.settingsNote.clear();
         }
 
         if ((backDown && !backWas) || clickedBack) break;
 
-        const int pressed = clicked >= 0 ? clicked : ((selectDown && !selectWas) ? state.settingsSelected : -1);
+        const int pressed = clicked >= 0 ? clicked : ((!step && selectDown && !selectWas) ? state.settingsSelected : -1);
         const int speedRow = clicked >= 0 ? clicked : state.settingsSelected;
         const int speedStep = leftDown && !leftWas ? -1 :
             (rightDown && !rightWas ? 1 : (pressed == speedRow ? 1 : 0));
@@ -771,6 +910,15 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
                 ? Tr(L"No other languages are installed yet.")
                 : (saved ? Tr(L"Language changed.") : Tr(L"The language was changed but could not be saved."));
             state.settingsThemeName = themes::CurrentName();
+        } else if (pressed == 8) {
+            if (RemoteFileImportRunning()) {
+                state.settingsNote = Tr(L"A file import is still running. Wait for it to finish first.");
+            } else if (ConfirmWipe(window, renderer, state)) {
+                wiped = WipeEverything(renderer, state);
+                break;
+            } else {
+                state.settingsNote.clear();
+            }
         } else if (pressed == 7) {
             const std::vector<themes::Theme> all = themes::Themes();
             const std::wstring current = themes::CurrentId();
@@ -784,8 +932,6 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
                                        : Tr(L"The theme was changed but could not be saved.");
         }
 
-        upWas = upDown;
-        downWas = downDown;
         leftWas = leftDown;
         rightWas = rightDown;
         selectWas = selectDown;
@@ -793,6 +939,7 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
+    if (!wiped) WaitForMenuKeysReleased(window, renderer, state);
     state.showSettings = false;
     state.showMainMenu = true;
     state.status = telemetry::ConsentGranted()
@@ -800,7 +947,10 @@ static void ShowSettingsPage(ICoreWindow* window, AuthScreenRenderer* renderer, 
         : Tr(L"Crash reporting is off");
     state.detail = L"";
     WriteLog(L"Settings page closed");
+    return wiped;
 }
+
+#include "dashboard_input.inl"
 
 static bool g_raccoonVisited = false;
 constexpr ULONGLONG kRaccoonIdleMs = 20000;
@@ -827,19 +977,21 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     state.showMainMenu = true;
     state.status = TrFormat(L"Signed in as {0}", { a2w(authConfig.username.c_str()) });
     EnsureProfilesInitialized(runtimeRoot);
-    {
-        const std::wstring activeId = GetActiveProfileId(runtimeRoot);
-        const Profile activeProfile = GetProfileById(runtimeRoot, activeId);
-        const LaunchTarget activeTarget = ResolveProfileTarget(runtimeRoot, activeProfile);
-        state.detail = TrFormat(L"Active profile: {0} - {1}", { activeProfile.name, TargetProfileText(activeTarget) });
-    }
-
+    auto& h = state.hub;
+    h.user = a2w(authConfig.username.c_str());
+    bandit::LoadActivity(h, runtimeRoot);
+    bandit::LoadOptions(h, runtimeRoot);
+    bool cycleWas = false, switchWas = false, bumperWas = false, backWas = false;
+    bandit::PadRepeat vertical;
+    bool signOutArmed = false;
+    ULONGLONG noticeUntil = 0;
     int selected = 0;
-    bool upWasDown = false;
-    bool downWasDown = false;
+    bool sidewaysWasDown = false;
     bool selectWasDown = false;
 
     ShowCrashScreen(window, renderer, state);
+    if (GetFileAttributesW(bandit::Data(runtimeRoot, L"dashboard.txt").c_str()) == INVALID_FILE_ATTRIBUTES)
+        OpenDashboard(window, renderer, state, runtimeRoot, bandit::Welcome);
 
     float previousMouseX = -1;
     float previousMouseY = -1;
@@ -878,11 +1030,19 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
                 selected = hovered;
             }
         }
+        if (now >= noticeUntil) {
+            h.note.clear();
+            signOutArmed = false;
+        }
+        int tabHit = mouseClicked && mouse.Visible() ? renderer->HitTest(mouse.X(), mouse.Y()) : launchhit::kNone;
+        if (tabHit == bandit::HomeTabHit) selected = bandit::Play;
+        if (tabHit == bandit::ManageTabHit) selected = bandit::Looks;
         state.selectedMenuIndex = selected;
         state.animation = static_cast<float>((GetTickCount64() % 100000) / 1000.0);
         {
             std::wstring newest;
             state.updateAvailable = updates::NewerAvailable(newest);
+            h.newest = newest;
             updates::Offer offer;
             if (updates::TakeOffer(offer)) {
                 ShowChangelogScreen(window, renderer, state, &offer);
@@ -908,7 +1068,25 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             ABI::Windows::System::VirtualKey_GamepadA
         });
 
-        if (upDown || downDown || selectDown || mouseMoved || mouseClicked) {
+        using namespace ABI::Windows::System;
+        bool left = AnyVirtualKeyDown(window, {VirtualKey_Left, VirtualKey_GamepadDPadLeft, VirtualKey_GamepadLeftThumbstickLeft});
+        bool right = AnyVirtualKeyDown(window, {VirtualKey_Right, VirtualKey_GamepadDPadRight, VirtualKey_GamepadLeftThumbstickRight});
+        bool bumper = AnyVirtualKeyDown(window, {VirtualKey_GamepadLeftShoulder, VirtualKey_GamepadRightShoulder, VirtualKey_Tab});
+        bool back = AnyVirtualKeyDown(window, {VirtualKey_GamepadB, VirtualKey_Escape});
+        bool showSwitcher = AnyVirtualKeyDown(window, {VirtualKey_GamepadX, VirtualKey_P});
+        bool context = mouse.TakeContext();
+        if (((showSwitcher && !switchWas) || context) && !h.profiles.empty()) {
+            switchWas = showSwitcher;
+            signOutArmed = false;
+            OpenDashboard(window, renderer, state, runtimeRoot, bandit::Switcher);
+            selected = bandit::Play;
+            vertical = {};
+            lastInputAt = GetTickCount64();
+            continue;
+        }
+        switchWas = showSwitcher;
+        bool cycle = AnyVirtualKeyDown(window, {VirtualKey_GamepadY, VirtualKey_Y});
+        if (upDown || downDown || selectDown || mouseMoved || mouseClicked || left || right || cycle || bumper || back) {
             lastInputAt = now;
         }
         if (raccoonDue && !g_raccoonVisited && now - lastInputAt > kRaccoonIdleMs) {
@@ -918,55 +1096,98 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
             WriteLog(L"Main menu: the raccoon is visiting");
         }
 
-        if (upDown && !upWasDown) {
-            selected = (selected + kMainMenuItems - 1) % kMainMenuItems;
-            state.detail = L"";
+        int dy = vertical.Step(int(downDown) - int(upDown), now);
+        bool changeTab = (bumper && !bumperWas) || ((left || right) && !sidewaysWasDown);
+        sidewaysWasDown = left || right;
+        bool goBack = back && !backWas;
+        bumperWas = bumper;
+        backWas = back;
+        if (goBack) selected = bandit::Play;
+        else if (changeTab || dy) selected = bandit::MoveHome(selected, changeTab ? 1 : 0, dy);
+        if (selected != bandit::Logout && signOutArmed) {
+            signOutArmed = false;
+            h.note.clear();
         }
-        if (downDown && !downWasDown) {
-            selected = (selected + 1) % kMainMenuItems;
-            state.detail = L"";
+        auto changeProfile = [&](const std::wstring& id) {
+            if (!RemoteFileImportRunning() && SetActiveProfileId(runtimeRoot, id)) {
+                bandit::LoadActivity(h, runtimeRoot);
+                h.note = TrFormat(L"Selected {0}", {h.profile});
+                selected = bandit::Play;
+            } else h.note = Tr(L"Could not change profile.");
+            noticeUntil = GetTickCount64() + 2600;
+        };
+        if (cycle && !cycleWas) {
+            auto all = LoadProfiles(runtimeRoot);
+            auto id = GetActiveProfileId(runtimeRoot);
+            for (size_t i = 0; i < all.size(); ++i)
+                if (all[i].id == id) {
+                    changeProfile(all[(i + 1) % all.size()].id);
+                    break;
+                }
         }
-        if ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0)) {
-            if (selected == 0) {
+        cycleWas = cycle;
+        if (!goBack && !changeTab && !dy && !cycle && ((selectDown && !selectWasDown) || (mouseClicked && hovered >= 0))) {
+            if (selected == bandit::Play) {
                 WriteLog(L"Main menu: Play selected");
                 StopRemoteFileServer();
                 return MainMenuAction::Play;
             }
-            if (selected == 1) {
+            if (selected == bandit::Mods) {
                 WriteLog(L"Main menu: Mods selected");
                 ShowModsPage(window, renderer, state, runtimeRoot);
                 state.detail = Tr(L"Browse installed, popular, and latest Fabric mods.");
-            } else if (selected == 2) {
+            } else if (selected == bandit::Files) {
                 WriteLog(L"Main menu: Remote files selected");
                 ShowRemoteFilesPage(window, renderer, state, runtimeRoot);
-            } else if (selected == 3) {
+            } else if (selected == bandit::Settings) {
                 WriteLog(L"Main menu: Settings selected");
-                ShowSettingsPage(window, renderer, state);
-            } else if (selected == 4) {
+                if (ShowSettingsPage(window, renderer, state)) {
+                    StopRemoteFileServer();
+                    return MainMenuAction::SignOut;
+                }
+            } else if (selected == bandit::News) {
                 WriteLog(L"Main menu: What's new selected");
                 ShowChangelogScreen(window, renderer, state, nullptr);
-            } else if (selected == 5) {
-                WriteLog(L"Main menu: Repair downloads selected");
-                StopRemoteFileServer();
-                state.status = Tr(L"Repairing downloaded files");
-                state.detail = Tr(L"Downloaded Minecraft files will be rechecked");
-                RenderAuth(renderer, state);
-                SleepWithAuthUi(renderer, state, 350);
-                return MainMenuAction::RepairDownloads;
+            } else if (selected != bandit::Logout) {
+                auto page = selected == bandit::Stats ? bandit::Activity :
+                    selected == bandit::Looks ? bandit::Style :
+                    selected == bandit::Space ? bandit::Storage : bandit::Downloads;
+                auto result = OpenDashboard(window, renderer, state, runtimeRoot, page);
+                storageCheckedAt = 0;
+                if (result != DashboardExit::Back) {
+                    StopRemoteFileServer();
+                    return result == DashboardExit::Wiped ? MainMenuAction::SignOut : MainMenuAction::RepairDownloads;
+                }
             } else {
+                if (!signOutArmed) {
+                    signOutArmed = true;
+                    h.note = Tr(L"Press A again to sign out. Press B to cancel.");
+                    noticeUntil = now + 5000;
+                    selectWasDown = selectDown;
+                    continue;
+                }
                 WriteLog(L"Main menu: Sign out selected");
                 StopRemoteFileServer();
+                state.showMainMenu = false;
                 state.status = Tr(L"Signing out");
                 state.detail = Tr(L"Clearing saved Microsoft session");
                 RenderAuth(renderer, state);
                 SleepWithAuthUi(renderer, state, 350);
                 return MainMenuAction::SignOut;
             }
+            if (selected == bandit::Mods || selected == bandit::Files || selected == bandit::Settings) {
+                if (selected == bandit::Files) {
+                    themes::Reload();
+                    renderer->ResetHomeImages();
+                }
+                bandit::LoadActivity(h, runtimeRoot);
+                bandit::LoadOptions(h, runtimeRoot);
+            }
+            mouse.TakeContext();
+            vertical = {};
             lastInputAt = GetTickCount64();
         }
 
-        upWasDown = upDown;
-        downWasDown = downDown;
         selectWasDown = selectDown;
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }

@@ -11,6 +11,7 @@
 #include "themes.h"
 
 #include <d2d1_1.h>
+#include <d2d1effects.h>
 #include <dwrite.h>
 #include <d3d11_1.h>
 #include <dxgi1_3.h>
@@ -194,18 +195,27 @@ public:
         mainMenuRectCount_ = 0;
         hitRegions_.clear();
         BeginPaint();
+        if (state.hub.accent) {
+            pal_.accent = bandit::Accent(state.hub.accent, pal_.accent, pal_.bg);
+            accent_ = MakeBrush(pal_.accent);
+            accentSoft_ = MakeBrush(pal_.accent, 0.16f);
+        }
 
         d2dContext_->BeginDraw();
         d2dContext_->Clear(D2D1::ColorF(pal_.bg));
 
-        if (state.showModsPage) {
+        if (state.showModsPage) DrawBackdrop(0.91f);
+        if (state.hub.page != bandit::Home) DrawDashboard(state);
+        else if (state.showModsPage) {
             if (state.modsDetailOpen) DrawModDetail(state);
             else if (state.modsProfileOpen) DrawProfile(state);
             else DrawModsBrowser(state);
         } else if (state.showChangelog) {
             DrawChangelog(state);
+        } else if (state.showWipeConfirm) {
+            DrawWipeConfirm(state);
         } else if (state.showSettings) {
-            DrawSettings(state);
+            DrawDashboard(state);
         } else if (state.showCrashScreen) {
             DrawCrash(state);
         } else if (state.showMainMenu) {
@@ -218,6 +228,18 @@ public:
             DrawDeviceCode(state);
         }
 
+        const int page = state.showWipeConfirm ? 40 : state.showCrashScreen ? 41 :
+            state.showModsPage ? (state.modsDetailOpen ? 21 : state.modsProfileOpen ? 22 : 20) :
+            state.showRemoteFiles ? 23 : state.showSettings ? 24 : state.showChangelog ? 25 :
+            state.showMainMenu ? 0 : state.showDeviceCode ? 26 : 1 + int(state.hub.page);
+        if (!offscreen_ && lastPage_ != page) {
+            changedAt_ = lastPage_ < 0 ? 0 : Now();
+            lastPage_ = page;
+        }
+        if (!offscreen_ && page < 40 && page != 1 && page != 1 + int(bandit::Transfer) && Now() - changedAt_ < 150) {
+            float left = 1.f - float(Now() - changedAt_) / 150.f;
+            d2dContext_->FillRectangle(D2D1::RectF(0, 0, width_, height_), MakeBrush(pal_.bg, 0.56f * left * left));
+        }
         DrawRaccoon(state.raccoonStartedAt);
         FinishDraw();
     }
@@ -292,7 +314,7 @@ private:
 
     void DrawBackdrop(float cover) {
         const D2D1_RECT_F full = D2D1::RectF(0.0f, 0.0f, width_, height_);
-        DrawScreenshots(full);
+        DrawScreenshots(full, 0, 0, {}, true);
         d2dContext_->FillRectangle(full, MakeBrush(pal_.bg, cover));
     }
 
@@ -377,7 +399,8 @@ private:
 
     void FocusRing(D2D1_RECT_F r, float radius) {
         const float off = 5.0f;
-        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), text_, radius + off, 3.0f);
+        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), MakeBrush(pal_.bg), radius + off, 8.f);
+        StrokeRound(D2D1::RectF(r.left - off, r.top - off, r.right + off, r.bottom + off), text_, radius + off, 5.0f);
     }
 
     void DrawBrand(const wchar_t* label, ID2D1Brush* brush) {
@@ -459,7 +482,7 @@ private:
     }
 
     void DrawIconTile(const std::wstring& path, D2D1_RECT_F rect, float radius, const wchar_t* fallbackGlyph, float opacity = 1.0f) {
-        ComPtr<ID2D1Bitmap1> icon = GetCachedBitmap(path);
+        ComPtr<ID2D1Bitmap1> icon = path.empty() ? ComPtr<ID2D1Bitmap1>{} : GetCachedBitmap(path);
         if (icon) {
             DrawBitmapCover(icon.Get(), rect, opacity, 1.0f, 0.0f, 0.0f);
             StrokeRound(rect, line_, radius, 1.0f);
@@ -469,54 +492,7 @@ private:
         }
     }
 
-    void DrawMainMenu(const AuthUiState& state) {
-        const D2D1_RECT_F full = D2D1::RectF(0.0f, 0.0f, width_, height_);
-        DrawScreenshots(full);
-        FillGradient(D2D1::RectF(0.0f, 0.0f, width_ * 0.80f, height_), pal_.bg, 0.96f, 0.0f, false, 0.42f, 0.86f);
-        FillGradient(D2D1::RectF(0.0f, height_ * 0.72f, width_, height_), pal_.bg, 0.0f, 0.55f, true);
-
-        const float menuRight = L_ + 520.0f;
-        DrawBrand(L"BANDIT LAUNCHER", muted_);
-
-        DrawText(state.title.c_str(), displayFormat_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 64.0f, R_ - 200.0f, T_ + 148.0f), text_);
-
-        float infoY = T_ + 158.0f;
-        if (!state.status.empty()) {
-            infoY += DrawFlow(state.status.c_str(), leadFormat_.Get(), L_, infoY, menuRight - L_ + 160.0f, 68.0f,
-                state.isError ? danger_ : text_) + 4.0f;
-        }
-        if (!state.detail.empty()) {
-            DrawFlow(state.detail.c_str(), smallFormat_.Get(), L_, infoY, menuRight - L_ + 160.0f, 60.0f, muted_);
-        }
-
-        const wchar_t* labels[] = {
-            Tr(L"Play"), Tr(L"Mods"), Tr(L"Remote Files"), Tr(L"Settings"),
-            state.updateAvailable ? Tr(L"Update available") : Tr(L"What's new"),
-            Tr(L"Repair downloads"), Tr(L"Sign out") };
-        const wchar_t* menuIcons[] = { L"\uE768", L"\uE74C", L"\uE838", L"\uE713", L"\uE946", L"\uE72C", L"\uE7E8" };
-
-        float y = T_ + 276.0f;
-        for (int i = 0; i < kMainMenuItems; ++i) {
-            const bool play = i == 0;
-            const float h = play ? 84.0f : 62.0f;
-            const D2D1_RECT_F row = D2D1::RectF(L_, y, menuRight, y + h);
-            mainMenuRects_[i] = row;
-            const bool sel = i == state.selectedMenuIndex;
-            if (play && !sel) {
-                FillRound(row, accentSoft_, 12.0f);
-            }
-            DrawRow(row, menuIcons[i], labels[i], sel, false, false, play, play ? accent_ : nullptr);
-            if (i == 4 && state.updateAvailable) {
-                FillCircle(row.right - 30.0f, (row.top + row.bottom) * 0.5f, 7.0f, sel ? onLight_ : accent_);
-            }
-            y += h + (play ? 14.0f : 4.0f);
-        }
-        mainMenuRectCount_ = kMainMenuItems;
-
-        if (state.storageTotalBytes > 0) {
-            DrawStorage(state.storageUsedBytes, state.storageTotalBytes, menuRight);
-        }
-    }
+#include "dashboard_draw.inl"
 
     static std::wstring StorageSizeText(unsigned long long bytes) {
         const double gb = static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
@@ -629,11 +605,13 @@ private:
 
     void DrawDeviceCode(const AuthUiState& state) {
         DrawBackdrop(0.84f);
-        DrawBrand(L"BANDIT LAUNCHER", muted_);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(.60f, .60f));
+        DrawBanditMark(L_ / .60f, T_ / .60f);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
 
         const float colRight = L_ + (R_ - L_) * 0.52f;
         const std::wstring title = state.title.empty() ? std::wstring(Tr(L"Microsoft sign-in")) : state.title;
-        DrawText(title.c_str(), displayFormat_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 96.0f, colRight, T_ + 180.0f), text_);
+        DrawText(title.c_str(), tvTitle_.Get(), D2D1::RectF(L_ - 3.0f, T_ + 96.0f, colRight, T_ + 180.0f), text_);
 
         const std::wstring url = state.verificationUri.empty() ? L"microsoft.com/link" : state.verificationUri;
         DrawText(Tr(L"Enter this code at"), leadFormat_.Get(), D2D1::RectF(L_, T_ + 226.0f, colRight, T_ + 262.0f), muted_);
@@ -701,7 +679,8 @@ private:
 
     void DrawRemoteFiles(const AuthUiState& state) {
         DrawBackdrop(0.86f);
-        DrawHeader(Tr(L"Remote Files"));
+        DrawBackChip(L_, T_);
+        DrawText(Tr(L"Remote Files"), tvTitle_.Get(), D2D1::RectF(L_ + 76, T_ - 14, R_, T_ + 68), text_);
 
         // the address only exists inside the translated detail line, so it is picked back out for the qr code
         std::string url;
@@ -741,7 +720,7 @@ private:
         }
         DrawFlow(
             Tr(L"Open the URL and PIN in a browser on your PC or phone.\nImport and export worlds, mods, resource packs, and Modrinth .mrpack files for the active profile."),
-            smallFormat_.Get(), L_, y, textRight - L_, 150.0f, muted_);
+            tvWrap_.Get(), L_, y, textRight - L_, 192.0f, muted_);
 
         if (haveQr) {
             const float pad = 20.0f;
@@ -751,113 +730,44 @@ private:
             DrawText(Tr(L"Scan QR"), centerFormat_.Get(), D2D1::RectF(card.left, card.bottom + 16.0f, card.right, card.bottom + 50.0f), muted_);
         }
 
-        DrawFooter(Tr(L"Select Back, or press B or Escape, to stop sharing and return to the launcher."));
+        DrawFooter(Tr(L"B   Stop sharing and go back"));
     }
 
-    void DrawSettings(const AuthUiState& state) {
-        DrawHeader(Tr(L"Settings"));
+    void DrawWipeConfirm(const AuthUiState& state) {
+        const bool last = state.wipeStage >= 1;
 
-        const float rowH = 72.0f;
-        const float rowGap = 8.0f;
-        float rowY = T_ + 104.0f;
+        using D2D1::RectF;
+        float sx = width_ / 1920.f, sy = height_ / 1080.f;
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Scale(sx, sy));
+        DrawText(last ? Tr(L"This cannot be undone") : Tr(L"Delete everything?"), tvTitle_.Get(),
+            RectF(106, 88, 1814, 190), text_);
+        const auto box = RectF(106, 228, 1814, 698);
+        FillRound(box, surface_, 14);
+        FillRound(RectF(106, 246, 114, 682), danger_, 4);
+        const std::wstring size = state.wipeBytes == 0 ? std::wstring(Tr(L"nothing measurable")) : [&]() {
+            wchar_t buf[64];
+            const double gb = static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0 * 1024.0);
+            if (gb >= 1.0) swprintf_s(buf, L"%.1f GB", gb);
+            else swprintf_s(buf, L"%.0f MB", static_cast<double>(state.wipeBytes) / (1024.0 * 1024.0));
+            return std::wstring(buf);
+        }();
 
-        auto row = [&](int index, const wchar_t* label, const wchar_t* sub, float controlW) {
-            const D2D1_RECT_F r = D2D1::RectF(L_, rowY, R_, rowY + rowH);
-            const bool sel = state.settingsSelected == index;
-            FillRound(r, sel ? raised_ : surface_, 14.0f);
-            if (sel) FocusRing(r, 14.0f);
-            const float textRight = r.right - controlW - 44.0f;
-            DrawText(label, rowStrongFormat_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 5.0f, textRight, r.top + 40.0f), text_);
-            DrawText(sub, smallMid_.Get(), D2D1::RectF(r.left + 26.0f, r.top + 38.0f, textRight, r.bottom - 6.0f), muted_);
-            RegisterHit(launchhit::kSettingsRowBase + index, r);
-            rowY = r.bottom + rowGap;
-            return r;
-        };
-        auto onOff = [&](const D2D1_RECT_F& r, bool on) {
-            const float mid = (r.top + r.bottom) * 0.5f;
-            DrawToggle(r.right - 26.0f, mid, on);
-            DrawText(on ? Tr(L"On") : Tr(L"Off"), valueFormat_.Get(),
-                D2D1::RectF(r.right - 250.0f, r.top, r.right - 106.0f, r.bottom), on ? text_ : muted_);
-        };
-        auto speed = [&](const D2D1_RECT_F& r, int percent) {
-            const std::wstring shown = std::to_wstring(percent) + L"%";
-            DrawIcon(L"\uE76C", D2D1::RectF(r.right - 56.0f, r.top, r.right - 22.0f, r.bottom), muted_);
-            DrawText(shown.c_str(), pillFormat_.Get(), D2D1::RectF(r.right - 146.0f, r.top, r.right - 56.0f, r.bottom), text_);
-            DrawIcon(L"\uE76B", D2D1::RectF(r.right - 180.0f, r.top, r.right - 146.0f, r.bottom), muted_);
-        };
-
-        speed(row(0, Tr(L"Menu mouse sensitivity"), Tr(L"Launcher and Minecraft menus. Left/right to adjust."), 180.0f),
-            state.settingsMenuMouseSpeed);
-        speed(row(1, Tr(L"Game mouse sensitivity"), Tr(L"Mouse look in game. Minecraft sensitivity still applies."), 180.0f),
-            state.settingsGameMouseSpeed);
-        onOff(row(2, Tr(L"Send crash reports and usage stats"),
-            Tr(L"Crash reports and basic launch counts use the same setting."), 180.0f), state.settingsReportingOn);
-        row(3, Tr(L"Reset the reporting id"), state.settingsInstallId.c_str(), 0.0f);
-        {
-            const bool curseForge = state.settingsModSource == ModSource::CurseForge;
-            const std::wstring sub = curseForge
-                ? (state.settingsCurseForgeKeyHint.empty()
-                    ? std::wstring(Tr(L"No API key set. Scan the code to make one, then add it in Remote Files."))
-                    : TrFormat(L"API key saved ({0}).", { state.settingsCurseForgeKeyHint }))
-                : std::wstring(Tr(L"Modrinth needs no key. Switch to CurseForge to browse there instead."));
-            const float segW = 164.0f;
-            const D2D1_RECT_F r = row(4, Tr(L"Mod download source"), sub.c_str(), segW * 2.0f + 8.0f);
-            const D2D1_RECT_F box = D2D1::RectF(r.right - 26.0f - segW * 2.0f - 8.0f, r.top + 13.0f, r.right - 26.0f, r.bottom - 13.0f);
-            FillRound(box, MakeBrush(pal_.shade, 0.35f), 12.0f);
-            for (int i = 0; i < 2; ++i) {
-                const D2D1_RECT_F seg = D2D1::RectF(box.left + 4.0f + i * segW, box.top + 4.0f, box.left + 4.0f + (i + 1) * segW, box.bottom - 4.0f);
-                const bool on = (i == 1) == curseForge;
-                if (on) FillRound(seg, accent_, 9.0f);
-                DrawText(i == 0 ? L"Modrinth" : L"CurseForge", pillFormat_.Get(), seg, on ? onLight_ : muted_);
-            }
+        const std::wstring body = last
+            ? TrFormat(L"Delete {0} from this console now?\n\nYour worlds and screenshots cannot be recovered. Export anything you want to keep through Remote Files first.\n\nYou will be signed out. Game files will download again the next time you play.", {size})
+            : Tr(L"This removes all Bandit data from this console.\n\nProfiles, worlds, screenshots, mods and game settings\nDownloaded Minecraft files, Java and loaders\nLauncher settings, themes, languages and your saved sign-in\n\nYour Microsoft account, Minecraft purchase and the launcher are kept.");
+        DrawText(body.c_str(), tvWrap_.Get(), RectF(150, 266, 1768, 664), text_);
+        for (int i = 0; i < 2; ++i) {
+            float x = 106 + 878.f * i;
+            auto r = RectF(x, 766, x + 830, 880);
+            bool selected = state.wipeSelected == i;
+            FillRound(r, selected ? text_ : raised_, 12);
+            if (selected) StrokeRound(RectF(x - 8, 758, x + 838, 888), text_, 16, 5);
+            const wchar_t* action = i ? (last ? Tr(L"Delete everything now") : Tr(L"Continue")) : (last ? Tr(L"Keep my data") : Tr(L"Cancel"));
+            DrawText(action, tvCenter_.Get(), r, selected ? MakeBrush(pal_.bg) : (i ? danger_ : text_));
+            RegisterHit(launchhit::kWipeButtonBase + i, RectF(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy));
         }
-        onOff(row(5, Tr(L"Check for new versions"),
-            Tr(L"Asks GitHub which version is newest when the launcher opens. Nothing about you is sent."), 180.0f),
-            state.settingsUpdateCheckOn);
-        {
-            const D2D1_RECT_F r = row(6, Tr(L"Language"), Tr(L"Anything that is not translated yet stays in English."), 300.0f);
-            DrawIcon(L"\uE76C", D2D1::RectF(r.right - 56.0f, r.top, r.right - 22.0f, r.bottom), muted_);
-            DrawText(state.settingsLanguageName.c_str(), valueFormat_.Get(),
-                D2D1::RectF(r.right - 380.0f, r.top, r.right - 66.0f, r.bottom), text_);
-        }
-        {
-            const D2D1_RECT_F r = row(7, Tr(L"Theme"),
-                Tr(L"Make your own by adding a theme file to the themes folder in Remote Files."), 420.0f);
-            DrawIcon(L"\uE76C", D2D1::RectF(r.right - 56.0f, r.top, r.right - 22.0f, r.bottom), muted_);
-            const D2D1_RECT_F nameRect = D2D1::RectF(r.right - 380.0f, r.top, r.right - 66.0f, r.bottom);
-            DrawText(state.settingsThemeName.c_str(), valueFormat_.Get(), nameRect, text_);
-            const float nameW = (std::min)(MeasureWidth(state.settingsThemeName.c_str(), valueFormat_.Get()), 314.0f);
-            const float mid = (r.top + r.bottom) * 0.5f;
-            const float x = nameRect.right - nameW - 26.0f;
-            FillCircle(x - 32.0f, mid, 11.0f, MakeBrush(pal_.bg));
-            FillCircle(x - 16.0f, mid, 11.0f, text_);
-            FillCircle(x, mid, 11.0f, accent_);
-            d2dContext_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x - 32.0f, mid), 11.0f, 11.0f), line_, 1.5f);
-        }
-
-        // the key page link as a QR code, only while curseforge is picked and has no key
-        const bool showKeyQr = state.settingsModSource == ModSource::CurseForge && state.settingsCurseForgeKeyHint.empty();
-        // smaller than on main, the mouse sensitivity row leaves less room below the rows
-        const float keyQrSize = 136.0f;
-        if (showKeyQr) {
-            if (curseForgeKeyQr_.empty()) curseForgeKeyQr_ = GenerateLoginQrMatrix(modsource::kCurseForgeKeyUrl);
-            const D2D1_RECT_F card = D2D1::RectF(R_ - keyQrSize, rowY + 10.0f, R_, rowY + 10.0f + keyQrSize);
-            FillRound(card, MakeBrush(0xFFFFFF), 14.0f);
-            DrawQr(curseForgeKeyQr_, D2D1::RectF(card.left + 12.0f, card.top + 12.0f, card.right - 12.0f, card.bottom - 12.0f));
-            DrawText(Tr(L"CurseForge key"), smallMid_.Get(),
-                D2D1::RectF(card.left - 260.0f, card.top, card.left - 20.0f, card.top + 34.0f), text_);
-        }
-        DrawFlow(
-            state.settingsConfigured
-                ? Tr(L"Reports use a random id and include launcher and Minecraft versions, loader details, launch stage, memory totals and a mod list hash. Mod jar names and project ids can be sent when a crash needs them. A crash trace can include exception text and Java class names. The launcher does not add your account, gamertag, worlds or access token. Common user and app storage paths are scrubbed. The id stays the same until it is reset.")
-                : Tr(L"No reporting server is configured on this install, so nothing can be sent either way."),
-            captionFormat_.Get(), L_ + 4.0f, rowY + 10.0f, R_ - L_ - 8.0f - (showKeyQr ? keyQrSize + 300.0f : 0.0f), 110.0f, muted_);
-
-        if (!state.settingsNote.empty()) {
-            DrawText(state.settingsNote.c_str(), smallMid_.Get(),
-                D2D1::RectF(L_, B_ - 92.0f, R_, B_ - 56.0f), accent_);
-        }
-        DrawFooter(Tr(L"Left/right adjusts sensitivity. B returns to the launcher."));
+        DrawText(Tr(L"A   Confirm        B   Cancel"), tvBody_.Get(), RectF(106, 934, 1814, 1008), text_);
+        d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 
     void DrawCrash(const AuthUiState& state) {
@@ -1347,7 +1257,7 @@ private:
         const float mainLeft = railRight + 46.0f;
 
         const D2D1_RECT_F back = DrawBackChip(L_, T_);
-        DrawText(Tr(L"Mods"), titleFormat_.Get(), D2D1::RectF(back.right + 20.0f, T_ - 4.0f, railRight, T_ + 54.0f), text_);
+        DrawText(Tr(L"Mods"), tvTitle_.Get(), D2D1::RectF(back.right + 20.0f, T_ - 14.0f, railRight, T_ + 64.0f), text_);
 
         const float sourceH = 50.0f;
         const float sourceY = T_ + 82.0f;
@@ -1545,6 +1455,7 @@ private:
     ComPtr<IDXGISwapChain1> swapChain_;
     ComPtr<ID2D1Factory1> d2dFactory_;
 public:
+    void ResetHomeImages() { ClearImages(); }
     bool NeedsRecovery() const { return deviceRecoveryNeeded_ || !targetBitmap_; }
     float Width() const { return width_; }
     float Height() const { return height_; }
@@ -1553,7 +1464,7 @@ public:
     bool MainMenuItemRect(int index, D2D1_RECT_F& out) const {
         if (index < 0 || index >= mainMenuRectCount_) return false;
         out = mainMenuRects_[index];
-        return true;
+        return out.right > out.left;
     }
     int HitTest(float x, float y) const {
         for (auto it = hitRegions_.rbegin(); it != hitRegions_.rend(); ++it) {
@@ -1586,6 +1497,7 @@ private:
     ComPtr<IDWriteTextFormat> pillFormat_;
     ComPtr<IDWriteTextFormat> iconFormat_;
     ComPtr<IDWriteTextFormat> iconLgFormat_;
+    ComPtr<IDWriteTextFormat> tvTitle_, tvBody_, tvWrap_, tvRight_, tvCenter_, menuText_;
     ComPtr<IDWriteTextFormat> displayFormat_;
     ComPtr<IDWriteTextFormat> headlineFormat_;
     ComPtr<IDWriteTextFormat> leadFormat_;
@@ -1620,7 +1532,25 @@ private:
     std::string remoteQrUrl_;
     QrMatrix remoteQr_;
     QrMatrix curseForgeKeyQr_;
-    std::map<std::wstring, ComPtr<ID2D1Bitmap1>> bitmapCache_;
+    struct CachedImage {
+        ComPtr<ID2D1Bitmap1> bitmap;
+        UINT64 bytes, use;
+    };
+    struct FileStamp {
+        ULONGLONG written = 0, size = 0;
+        bool operator==(const FileStamp& other) const {
+            return written == other.written && size == other.size;
+        }
+    };
+    std::map<std::wstring, CachedImage> bitmapCache_;
+    std::map<std::wstring, FileStamp> failedImages_;
+    UINT64 cacheUse_ = 0, cachedBytes_ = 0;
+    void ClearImages() {
+        bitmapCache_.clear();
+        failedImages_.clear();
+        cachedBytes_ = 0;
+    }
+
     std::vector<std::wstring> screenshotPaths_;
     ULONGLONG screenshotsScanTick_ = 0;
     float width_ = 1280.0f;
@@ -1632,6 +1562,8 @@ private:
     bool presentOkLogged_ = false;
     bool deviceRecoveryNeeded_ = false;
     bool raccoonSheetMissing_ = false;
+    int lastPage_ = -1;
+    ULONGLONG changedAt_ = 0;
     ULONGLONG frozenNow_ = 0;
     bool offscreen_ = false;
 
@@ -1639,7 +1571,7 @@ private:
 
     void ResetDeviceResources() {
         if (d2dContext_) d2dContext_->SetTarget(nullptr);
-        bitmapCache_.clear();
+        ClearImages();
         brushPool_.clear();
         targetBitmap_.Reset();
         d2dContext_.Reset();
@@ -1747,7 +1679,7 @@ private:
         displayScale_ = scale;
         renderWidthPx_ = pixelW;
         renderHeightPx_ = pixelH;
-        bitmapCache_.clear();
+        ClearImages();
         WriteLogF(L"Auth screen resized %.0fx%.0f view, %ux%u backbuffer, scale=%.3f",
             width_, height_, renderWidthPx_, renderHeightPx_, displayScale_);
         return CreateTargetBitmap();
@@ -1866,6 +1798,12 @@ private:
         MakeFormat(monoFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 19.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
         MakeFormat(monoLargeFormat_, L"Consolas", DWRITE_FONT_WEIGHT_REGULAR, 36.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
 
+        MakeFormat(tvTitle_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 54.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvBody_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 30.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
+        MakeFormat(tvWrap_, L"Segoe UI", DWRITE_FONT_WEIGHT_REGULAR, 31.f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
+        MakeFormat(tvRight_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 30.f, DWRITE_TEXT_ALIGNMENT_TRAILING, true, false);
+        MakeFormat(tvCenter_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 28.f, DWRITE_TEXT_ALIGNMENT_CENTER, true, false);
+        MakeFormat(menuText_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 42.f, DWRITE_TEXT_ALIGNMENT_LEADING, true, false);
         MakeFormat(displayFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_LIGHT, 62.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(titleFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, false);
         MakeFormat(headlineFormat_, L"Segoe UI", DWRITE_FONT_WEIGHT_SEMI_BOLD, 40.0f, DWRITE_TEXT_ALIGNMENT_LEADING, false, true);
@@ -1947,19 +1885,37 @@ private:
         if (path.empty()) return nullptr;
         auto found = bitmapCache_.find(path);
         if (found != bitmapCache_.end()) {
-            return found->second;
+            found->second.use = ++cacheUse_;
+            return found->second.bitmap;
         }
 
-        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        WIN32_FILE_ATTRIBUTE_DATA info{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) {
             return nullptr;
         }
+        const FileStamp stamp{
+            (static_cast<ULONGLONG>(info.ftLastWriteTime.dwHighDateTime) << 32) | info.ftLastWriteTime.dwLowDateTime,
+            (static_cast<ULONGLONG>(info.nFileSizeHigh) << 32) | info.nFileSizeLow};
+        auto failed = failedImages_.find(path);
+        if (failed != failedImages_.end() && failed->second == stamp) return nullptr;
 
         ComPtr<ID2D1Bitmap1> bitmap;
         if (LoadBitmapFromFile(path, bitmap)) {
-            bitmapCache_[path] = bitmap;
+            const auto size = bitmap->GetPixelSize();
+            const UINT64 bytes = 4ull * size.width * size.height;
+            while (!bitmapCache_.empty() && (cachedBytes_ + bytes > 128ull * 1024 * 1024 || bitmapCache_.size() >= 256)) {
+                auto oldest = std::min_element(bitmapCache_.begin(), bitmapCache_.end(),
+                    [](const auto& x, const auto& y) { return x.second.use < y.second.use; });
+                cachedBytes_ -= oldest->second.bytes;
+                bitmapCache_.erase(oldest);
+            }
+            bitmapCache_[path] = {bitmap, bytes, ++cacheUse_};
+            cachedBytes_ += bytes;
+            failedImages_.erase(path);
             return bitmap;
         }
 
+        if (wicFactory_ && d2dContext_) failedImages_[path] = stamp;
         return nullptr;
     }
 
@@ -1985,6 +1941,12 @@ private:
             return false;
         }
 
+        UINT pixelsX = 0, pixelsY = 0;
+        if (FAILED(frame->GetSize(&pixelsX, &pixelsY)) || !pixelsX || !pixelsY ||
+            pixelsX > 8192 || pixelsY > 8192 || static_cast<UINT64>(pixelsX) * pixelsY > 16777216) {
+            WriteLogF(L"Bitmap size not usable %s %ux%u", path.c_str(), pixelsX, pixelsY);
+            return false;
+        }
         ComPtr<IWICFormatConverter> converter;
         hr = wicFactory_->CreateFormatConverter(converter.GetAddressOf());
         if (FAILED(hr)) {
@@ -1992,8 +1954,14 @@ private:
             return false;
         }
 
+        ComPtr<IWICBitmapScaler> scaled;
+        IWICBitmapSource* source = frame.Get();
+        if (pixelsX == 4096 && pixelsY == 4096 && path.find(L"\\Assets\\screenshots\\panorama_") != std::wstring::npos &&
+            SUCCEEDED(wicFactory_->CreateBitmapScaler(scaled.GetAddressOf())) &&
+            SUCCEEDED(scaled->Initialize(frame.Get(), 2048, 2048, WICBitmapInterpolationModeLinear)))
+            source = scaled.Get();
         hr = converter->Initialize(
-            frame.Get(),
+            source,
             GUID_WICPixelFormat32bppPBGRA,
             WICBitmapDitherTypeNone,
             nullptr,
@@ -2035,7 +2003,7 @@ private:
     }
 
 
-    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY) {
+    void DrawBitmapCover(ID2D1Bitmap1* bitmap, D2D1_RECT_F rect, float opacity, float zoom, float panX, float panY, int blur = 0) {
         if (!bitmap) return;
 
         const D2D1_SIZE_F size = bitmap->GetSize();
@@ -2071,10 +2039,41 @@ private:
             centerX + cropW * 0.5f,
             centerY + cropH * 0.5f);
 
+        if (blur) {
+            ComPtr<ID2D1Effect> filter;
+            if (SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1GaussianBlur, filter.GetAddressOf()))) {
+                filter->SetInput(0, bitmap);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, blur * 3.f);
+                filter->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+                ComPtr<ID2D1Effect> fade;
+                if (SUCCEEDED(d2dContext_->CreateEffect(CLSID_D2D1ColorMatrix, fade.GetAddressOf()))) {
+                    fade->SetInputEffect(0, filter.Get());
+                    fade->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
+                        D2D1::Matrix5x4F(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, opacity, 0, 0, 0, 0));
+                    D2D1_MATRIX_3X2_F saved;
+                    d2dContext_->GetTransform(&saved);
+                    auto transform = D2D1::Matrix3x2F::Scale(destW / cropW, destH / cropH) *
+                        D2D1::Matrix3x2F::Translation(rect.left, rect.top);
+                    d2dContext_->SetTransform(transform * saved);
+                    d2dContext_->DrawImage(fade.Get(), D2D1::Point2F(0, 0), source);
+                    d2dContext_->SetTransform(saved);
+                    return;
+                }
+            }
+        }
         d2dContext_->DrawBitmap(bitmap, rect, opacity, D2D1_INTERPOLATION_MODE_LINEAR, source);
     }
 
-    void DrawScreenshots(D2D1_RECT_F rect) {
+    void DrawScreenshots(D2D1_RECT_F rect, int wallpaper = 0, int blur = 0, const std::wstring& customPath = {}, bool landscape = false) {
+        if (wallpaper == 2) return;
+        if (wallpaper == 3 || wallpaper == 4) {
+            auto custom = GetCachedBitmap(customPath);
+            if (custom) {
+                float drift = wallpaper == 4 ? sinf(float(Now() % 36000) * 0.000174532925f) : 0.f;
+                DrawBitmapCover(custom.Get(), rect, 1, wallpaper == 4 ? 1.08f : 1.f, drift, 0, blur);
+                return;
+            }
+        }
         const ULONGLONG nowMs = Now();
         if (screenshotPaths_.empty() || nowMs - screenshotsScanTick_ > 10000) {
             ScanScreenshots();
@@ -2083,9 +2082,23 @@ private:
         if (screenshotPaths_.empty()) return;
 
         const int total = static_cast<int>(screenshotPaths_.size());
+        if (landscape && total == 4) {
+            const float side = rect.right - rect.left;
+            const float top = (rect.top + rect.bottom - side) * .5f;
+            const double phase = wallpaper == 1 ? 0.0 : (nowMs % 112000) / 28000.0;
+            const int face = static_cast<int>(phase);
+            const float left = rect.left - static_cast<float>(phase - face) * side;
+            for (int i = 0; i < 2; ++i) {
+                float x = left + side * i;
+                if (x >= rect.right) break;
+                auto bitmap = GetCachedBitmap(screenshotPaths_[(face + i) % 4]);
+                if (bitmap) DrawBitmapCover(bitmap.Get(), D2D1::RectF(x - 1.f, top, x + side + 1.f, top + side), 1, 1, 0, 0, blur);
+            }
+            return;
+        }
         const double now = nowMs / 1000.0;
         const double hold = 6.0;
-        const double t = now / hold;
+        const double t = wallpaper == 1 ? 0.0 : now / hold;
         const long long base = static_cast<long long>(floor(t));
         const int idx = static_cast<int>(((base % total) + total) % total);
         const int nextIdx = (idx + 1) % total;
@@ -2094,10 +2107,10 @@ private:
         const float easedFade = static_cast<float>(fade * fade * (3.0 - 2.0 * fade));
 
         ComPtr<ID2D1Bitmap1> cur = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(idx)]);
-        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f);
+        if (cur) DrawBitmapCover(cur.Get(), rect, 1.0f, 1.0f, 0.0f, 0.0f, blur);
         if (easedFade > 0.0f && total > 1) {
             ComPtr<ID2D1Bitmap1> nxt = GetCachedBitmap(screenshotPaths_[static_cast<size_t>(nextIdx)]);
-            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f);
+            if (nxt) DrawBitmapCover(nxt.Get(), rect, easedFade, 1.0f, 0.0f, 0.0f, blur);
         }
     }
 

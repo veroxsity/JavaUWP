@@ -15,9 +15,11 @@
 
 constexpr int kModsTargetRowsVisible = 10;
 
-constexpr int kMainMenuItems = 7;
+#include "dashboard.h"
+constexpr int kMainMenuItems = bandit::RowLength * 2;
 
 struct AuthUiState {
+    bandit::Dashboard hub;
     std::wstring title;
     std::wstring userCode;
     std::wstring verificationUri;
@@ -128,6 +130,11 @@ struct AuthUiState {
     std::wstring settingsNote;
     ModSource settingsModSource = ModSource::Modrinth;
     std::wstring settingsCurseForgeKeyHint;
+
+    bool showWipeConfirm = false;
+    int wipeStage = 0;
+    int wipeSelected = 0;
+    unsigned long long wipeBytes = 0;
 };
 
 namespace profilefocus {

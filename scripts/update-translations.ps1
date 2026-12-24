@@ -86,7 +86,7 @@ function Get-PageHtml([string]$source) {
 $english = New-Map
 function Add-Key([string]$key) { if ($key -and -not $english.Contains($key)) { $english[$key] = $key } }
 
-$sources = Get-ChildItem (Join-Path $root "MC.Xbox") -Recurse -Include *.cpp, *.h |
+$sources = Get-ChildItem (Join-Path $root "MC.Xbox") -Recurse -Include *.cpp, *.h, *.inl |
     Where-Object { $_.FullName -notmatch '\\third_party\\' } | Sort-Object FullName
 $dynamic = @()
 foreach ($file in $sources) {

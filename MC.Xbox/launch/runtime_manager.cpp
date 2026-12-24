@@ -1,4 +1,5 @@
 #include "runtime_manager.h"
+#include "download_budget.h"
 #include "i18n.h"
 
 #include "loader.h"
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <condition_variable>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -738,6 +740,11 @@ bool DownloadUrlToFileWithHeaders(
         }
 
         bool ok = true;
+        wchar_t length[32]{};
+        DWORD lengthSize = sizeof(length);
+        const bool hasLength = WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH,
+            WINHTTP_HEADER_NAME_BY_INDEX, length, &lengthSize, WINHTTP_NO_HEADER_INDEX) != FALSE;
+        const auto expected = hasLength ? _wcstoui64(length, nullptr, 10) : 0ull;
         unsigned long long fileBytesRead = 0;
         unsigned char buffer[64 * 1024];
         for (;;) {
@@ -748,6 +755,7 @@ bool DownloadUrlToFileWithHeaders(
                 break;
             }
             if (bytesRead == 0) break;
+            bandit::downloads.Charge(bytesRead);
             if (fwrite(buffer, 1, bytesRead, out) != bytesRead) {
                 WriteLogF(L"fwrite failed while downloading %s", destination.c_str());
                 ok = false;
@@ -760,6 +768,8 @@ bool DownloadUrlToFileWithHeaders(
         }
 
         if (fclose(out) != 0) ok = false;
+        if (hasLength && expected != fileBytesRead) ok = false;
+        if (!ok) DeleteFileW(destination.c_str());
         WinHttpCloseHandle(request);
         WinHttpCloseHandle(connect);
         WinHttpCloseHandle(session);
@@ -861,11 +871,15 @@ bool EnsureRuntimeDownloads(
     std::wstring failureDetail;
     int activeWorkers = static_cast<int>(workersToStart);
 
+    std::condition_variable changed;
+    bool paused = false;
+    unsigned long long received = 0;
     auto workerProc = [&]() {
         for (;;) {
             size_t entryIndex = 0;
             {
-                std::lock_guard<std::mutex> lock(stateMutex);
+                std::unique_lock<std::mutex> lock(stateMutex);
+                changed.wait(lock, [&] { return !paused || failed; });
                 if (failed || nextMissing >= missing.size()) {
                     break;
                 }
@@ -883,12 +897,17 @@ bool EnsureRuntimeDownloads(
                 WriteLogF(L"Downloading [%zu/%zu] %s", entryIndex + 1, entries.size(), entry.relativePath.c_str());
             }
 
+            unsigned long long lastRead = 0;
             auto progressCallback = [&](unsigned long long fileBytesRead) {
                 const unsigned long long cappedFileBytes = entry.size > 0
                     ? std::min<unsigned long long>(fileBytesRead, entry.size)
                     : fileBytesRead;
-                std::lock_guard<std::mutex> lock(stateMutex);
+                std::unique_lock<std::mutex> lock(stateMutex);
+                auto delta = fileBytesRead - lastRead;
+                lastRead = fileBytesRead;
+                received += delta;
                 inProgressBytes[entryIndex] = cappedFileBytes;
+                changed.wait(lock, [&] { return !paused || failed; });
             };
 
             bool downloadedOk = false;
@@ -912,6 +931,12 @@ bool EnsureRuntimeDownloads(
                     std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
                 }
 
+                {
+                    std::unique_lock<std::mutex> lock(stateMutex);
+                    changed.wait(lock, [&] { return !paused || failed; });
+                    if (failed) break;
+                }
+                lastRead = 0;
                 if (DownloadUrlToFile(entry.url, tempPath, progressCallback)) {
                     downloadedOk = true;
                     break;
@@ -970,6 +995,7 @@ bool EnsureRuntimeDownloads(
         {
             std::lock_guard<std::mutex> lock(stateMutex);
             --activeWorkers;
+            changed.notify_all();
         }
     };
 
@@ -985,6 +1011,8 @@ bool EnsureRuntimeDownloads(
         std::wstring failureStatusSnapshot;
         std::wstring failureDetailSnapshot;
         size_t verifiedSnapshot = 0;
+        std::wstring queuedFile;
+        unsigned long long receivedSnapshot = 0;
         unsigned long long bytesSnapshot = 0;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
@@ -993,12 +1021,21 @@ bool EnsureRuntimeDownloads(
             failureStatusSnapshot = failureStatus;
             failureDetailSnapshot = failureDetail;
             verifiedSnapshot = verified;
+            if (nextMissing < missing.size()) queuedFile = GetFileName(entries[missing[nextMissing]].relativePath);
+            receivedSnapshot = received;
             bytesSnapshot = completedBytes;
             for (unsigned long long bytes : inProgressBytes) {
                 bytesSnapshot += bytes;
             }
         }
 
+        if (options.transfer) {
+            bool hold = options.transfer(receivedSnapshot, totalBytes > bytesSnapshot ? totalBytes - bytesSnapshot : 0,
+                static_cast<unsigned>(entries.size() - verifiedSnapshot), queuedFile);
+            std::lock_guard<std::mutex> lock(stateMutex);
+            paused = hold && !failed && !done;
+            if (!paused) changed.notify_all();
+        }
         if (progress) {
             const float ratio = totalBytes > 0
                 ? static_cast<float>(static_cast<double>(bytesSnapshot) / static_cast<double>(totalBytes))
@@ -1018,7 +1055,7 @@ bool EnsureRuntimeDownloads(
             break;
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::this_thread::sleep_for(std::chrono::milliseconds(options.transfer ? 16 : 100));
     }
 
     for (std::thread& worker : workers) {

@@ -15,12 +15,18 @@ public:
 
     void Update(float renderWidth, float renderHeight);
     bool TakeClick();
+    bool TakeContext() {
+        bool value = context_;
+        context_ = false;
+        return value;
+    }
     float TakeWheel();
 
 private:
     bool visible_ = false;
     float x_ = 0.0f;
     float y_ = 0.0f;
+    bool context_ = false;
     bool clickLatched_ = false;
     float wheel_ = 0.0f;
     float lastNativeX_ = 0.0f;
@@ -37,6 +43,7 @@ void ApplyMouseSensitivity(const MouseSensitivity& value);
 void LauncherMouseNativeMove(float dipX, float dipY, float windowWidthDip, float windowHeightDip);
 void LauncherMouseNativeDelta(int dx, int dy, float windowWidthDip, float windowHeightDip);
 void LauncherMouseNativeLeftButton(bool down);
+void LauncherMouseNativeRightButton(bool down);
 void LauncherMouseNativeWheel(int wheelDelta);
 
 namespace launchhit {
@@ -49,6 +56,7 @@ constexpr int kTabBase = 100;
 constexpr int kCrashButtonBase = 300;
 constexpr int kChangelogButtonBase = 350;
 constexpr int kSettingsRowBase = 400;
+constexpr int kWipeButtonBase = 450;
 constexpr int kSourceBase = 500;
 constexpr int kProfileRailBase = 600;
 constexpr int kCardBase = 1000;

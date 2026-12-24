@@ -2,6 +2,24 @@
 
 Notable changes to Bandit Launcher. Nightly packages are numbered by build revision rather than by release, so entries here are dated.
 
+## 2026-12-24
+
+### Added
+
+**Home and Manage.** Press X to switch profiles or Y to cycle through them. Use LB or RB to open Manage. Appearance changes the background, colours and layout, and can import a theme code from a friend.
+
+**Activity.** Check your recent playtime and milestones. Bandit keeps these on this console and excludes time while the app is suspended.
+
+**Downloads.** Set a speed limit for game files, mods, packs and shaders. While Minecraft is downloading you can pause, resume and see about how long is left.
+
+**Storage.** Check what takes up space, clear shaders or remove old logs. Delete everything also removes your worlds and profiles. Export anything you want to keep through Remote Files first.
+
+**Three new themes.** OLED, Crimson and Frost. Pick one in Appearance or Settings.
+
+### Changed
+
+**Repair downloads has moved.** Open Manage, then Downloads. Settings and Sign out are in Manage too.
+
 ## 2026-12-09
 
 ### Changed

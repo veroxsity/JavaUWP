@@ -44,6 +44,22 @@ These are pre-release testing builds. Nightly builds are experimental and do not
 
 Use the **Mods** page to manage profiles and install content. Start **Remote Files** to upload worlds, edit configs or download logs from another device.
 
+## Using the launcher
+
+**Home** opens on **Play**. Press **A** to start the active profile, **X** to pick another profile or **Y** to switch to the next one. **LB** and **RB** swap between Home and Manage, and **B** goes back.
+
+**Manage** has Appearance, Downloads, Storage, Settings and Sign out. Signing out takes a second press of **A**.
+
+**Activity** shows how often and how long each profile has been played since this update. The time includes Minecraft starting up. It is saved on the console and is not sent anywhere.
+
+**Appearance** changes the theme, accent colour, background and layout. The screen shows a short code for the current look. To use a friend's code, save it in a text file called `code.txt`, upload it in **Remote Files > Themes**, then choose **Import theme code**. A custom theme has to be added before its code will work.
+
+For a custom background or profile picture, upload `background.png` or `avatar.png` to the same folder, then set the background to **Custom PNG** or **Moving PNG**. To give one profile its own pictures, add its name, for example `banner-Survival.png` and `avatar-Survival.png`. Pictures over 16 megapixels are not used.
+
+**Downloads** sets a speed limit for everything the launcher downloads and how many Minecraft files download at once. Press **A** while Minecraft is downloading to pause or resume. **Repair downloads** checks the active profile's game files, replaces any that are damaged and then starts the game.
+
+**Storage** shows what is using space and can clear the shader cache or old logs. **Delete everything** removes all profiles, worlds, screenshots and settings and signs out. Export any worlds worth keeping through Remote Files first.
+
 ## Features
 
 - Separate profiles for different Minecraft versions, loaders and mod setups.

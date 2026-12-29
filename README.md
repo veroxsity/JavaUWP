@@ -49,7 +49,7 @@ Use the **Mods** page to manage profiles and install content. Its **Worlds** tab
 - Separate profiles for different Minecraft versions, loaders and mod setups.
 - Modrinth and CurseForge browsing for mods, modpacks, resource packs and shaders, plus CurseForge world downloads for the selected Minecraft version.
 - Recommended mods filtered for the selected launch target, including the Xbox-ready Bandit Pack for Minecraft 1.21.11.
-- Bundled Bandit Controller support for targets that list a controller provider.
+- Bundled Bandit Controller support only for targets that successfully build and package a controller provider; targets without a provider do not require a controller JAR.
 - Profile backups and restore options, including undoing the last deleted profile.
 - Remote Files for managing profiles and worlds through a browser on the local network.
 - Download repair, current and previous run logs, and crash report ZIPs.
@@ -67,7 +67,7 @@ The default target is **1.21.11 + Fabric 0.20.1**, using Java 21. The catalog al
 | `26.3` | Fabric, Forge, NeoForge | Experimental; Java 25. SDL3 runtime integration is not yet verified on Xbox. |
 | `26.1`, `26.1.1`, `26.1.2`, `26.2` | Fabric, Forge, NeoForge | Experimental. Uses the Java 25 runtime. |
 | `1.21` through `1.21.11` | Fabric and NeoForge. Forge on every listed version except `1.21.2`. | Experimental. Uses Java 21. |
-| `1.20.6` | Fabric, Forge | Experimental; Java 21. Per-loader controller integration is catalogued; Xbox runtime validation pending. |
+| `1.20.6` | Fabric, Forge | Experimental; Java 21. The Fabric target currently has no bundled Bandit Controller; Xbox runtime validation pending. |
 | `1.20.4` | Fabric, NeoForge | Fabric is testing. NeoForge is experimental and has no bundled controller provider. |
 | `1.20.1` | Fabric, Forge | Fabric is testing. Forge is experimental. |
 | `1.19.2` | Fabric | Testing. |
@@ -82,7 +82,7 @@ The default target is **1.21.11 + Fabric 0.20.1**, using Java 21. The catalog al
 | `b1.7.3` | Babric + Starac 1.3.2 | Experimental scaffold. The patched Fabric bootstrap has a headless path that skips the desktop AppletFrame; Babric launch integration and an Xbox UWP/CoreWindow GLFW backend are still pending. |
 | `alpha1.2.6` | Vanilla + LWJGL 2 adapter | Experimental adapter scaffold; Java 8. CoreWindow/JNI bridge contracts and JAR packaging checks exist, but LWJGL 2 replacement classes and Xbox host integration are still missing. |
 
-Fabric uses **0.20.1** on the catalogued Fabric targets, except Babric Beta 1.7.3, which keeps its separate **0.18.3** loader. Legacy Forge targets use their own Java 8/17 runtime and launch path; in particular, Forge 1.13.2 uses ModLauncher rather than the older FMLTweaker path used by 1.8.9 and 1.10.2. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
+Fabric uses **0.20.1** on the catalogued Fabric targets, except Babric Beta 1.7.3, which keeps its separate **0.18.3** loader. Minecraft 1.20.6 Fabric currently has `controllerProvider=none`: the package does not include `banditvault-fabric-controller-1.0.0.jar` for that target. Other compatible controller mods can be installed from the Mods catalog. Legacy Forge targets use their own Java 8/17 runtime and launch path; in particular, Forge 1.13.2 uses ModLauncher rather than the older FMLTweaker path used by 1.8.9 and 1.10.2. Exact Forge and NeoForge versions, runtime choices and controller providers are listed in [the version catalog](config/versions.tsv).
 
 A catalog entry is not proof that the game or every mod works on Xbox. A target needs its launch files and bundled support files in the installed package. Experimental targets still need testing, and available targets can differ between builds. Check the installed launcher's target list and the release notes.
 
@@ -98,7 +98,7 @@ The legacy LWJGL 2 work is kept separate from modern GLFW/LWJGL 3 profiles. See 
 
 ## SDL3, GLFW and graphics backends
 
-The experimental Minecraft **26.3** target is being prepared for Java 25 on Xbox Series S|X. The catalog also includes **26.4**, **26.4.1** and the **26w14a Herdcraft** snapshot on the GLFW path. SDL3 integration for 26.3 is not complete or verified on console.
+The `feature/sdl3-minecraft-26.3-26.4` development branch tracks the SDL3 work for Minecraft **26.3–26.4** on Java 25 and Xbox Series S|X. This is development work, not a statement that SDL3 gameplay is already working on console. The catalog also includes **26.4**, **26.4.1** and the **26w14a Herdcraft** snapshot on the GLFW path. SDL3 integration for 26.3 is not complete or verified on console.
 
 - **GLFW remains the current window/input compatibility path.** The project builds its GLFW CoreWindow shim and packages it as `natives/glfw.dll`.
 - **SDL3 is an optional UWP runtime build**, based on [XboxEmulationHub/SDL3-uwp](https://github.com/XboxEmulationHub/SDL3-uwp), branch `uwp-3.4.20`. Build it from a Windows development environment with:
@@ -108,6 +108,7 @@ The experimental Minecraft **26.3** target is being prepared for Java 25 on Xbox
   ```
 
 - Packaging `SDL3.dll` does **not** make Minecraft use SDL3. A compatible LWJGL SDL3 binding and working window, input and rendering integration (or a GLFW-to-SDL3 compatibility layer) are still required. Until then, Minecraft continues to use the GLFW shim.
+- The Mesa **26.3.1** UWP runtime is downloaded during `scripts/setup.ps1` from a pinned revision of [veroxsity/JavaUWP](https://github.com/veroxsity/JavaUWP); this repository does not compile Mesa. The required OpenGL/Gallium and shader translation DLLs are staged by the build. See [Mesa runtime notes](mesa-runtime/README.md) for the exact file list and optional Vulkan components.
 - The experimental Mesa Dozen Vulkan ICD targets Vulkan over Direct3D 12. Select **Settings → Vulkan graphics backend** to opt into it, or turn the option off to keep OpenGL as the default. The choice is stored in `LocalState\\graphics_backend.txt`. This selects the ICD only; Minecraft still needs a Vulkan-capable renderer/mod, and the Vulkan loader, UWP permissions and actual LWJGL/game startup still need Xbox testing.
 
 See [SDL3 UWP and GLFW build notes](sdl3_uwp/README.md) and [Mesa runtime notes](mesa-runtime/README.md). No claim of successful Minecraft 26.3/26.4 SDL3 or Vulkan gameplay is made until those paths are built and tested on Xbox.

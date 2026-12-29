@@ -191,6 +191,10 @@ function Add-LibraryJar {
 
 Ensure-Dir $gameDir, $assetsDir, $nativesDir, $toolsDir, $notesDir
 
+Write-Host "=== Downloading Mesa 26.3.1 UWP runtime ==="
+& (Join-Path $PSScriptRoot "download-mesa-runtime.ps1") -Destination (Join-Path $root "mesa-runtime")
+if ($LASTEXITCODE -ne 0) { throw "Mesa 26.3.1 runtime download failed." }
+
 Write-Host "=== Downloading Minecraft libraries ==="
 & (Join-Path $root "scripts\download-libs.ps1") -MinecraftVersion $version
 

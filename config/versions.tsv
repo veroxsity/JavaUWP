@@ -54,7 +54,7 @@ minecraftVersion	displayName	loader	loaderVersion	javaRuntime	supportLevel	contr
 1.21	1.21 NeoForge	neoforge	21.0.167	java21	experimental	neoforge	Modern controller and compat target
 1.20.4	1.20.4 Fabric	fabric	0.20.1	java21	testing	fabric	Legacy target retained
 1.20.6	1.20.6 Fabric	fabric	0.20.1	java21	experimental	none	Minecraft 1.20.6 Fabric target; Java 21 required; bundled controller disabled until its per-version JAR builds successfully; use compatible controller mods from the Mods catalog; Xbox runtime validation pending
-1.20.6	1.20.6 Forge	forge	50.2.0	java21	experimental	forge	Forge 50.2.0 for Minecraft 1.20.6; Java 21 required; controller integration target; Xbox runtime validation pending
+1.20.6	1.20.6 Forge	forge	50.2.0	java21	experimental	none	Forge 50.2.0 for Minecraft 1.20.6; Java 21 required; bundled controller disabled until its per-version JAR builds successfully; use compatible controller mods from the Mods catalog; Xbox runtime validation pending
 1.20.1	1.20.1 Fabric	fabric	0.20.1	java21	testing	fabric	Legacy target retained
 1.20.1	1.20.1 Forge	forge	47.4.29	java21	experimental	forge	Legacy target retained
 1.17.2	1.17.2 Fabric	fabric	0.20.1	java17	experimental	none	Legacy Fabric 1.17.2 target; Java 17 UWP runtime; controller integration not bundled; Xbox validation pending

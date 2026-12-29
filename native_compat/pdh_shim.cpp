@@ -51,6 +51,28 @@ MGB_PDH_EXPORT PDH_STATUS WINAPI PdhAddEnglishCounterW(PDH_HQUERY, LPCWSTR, DWOR
     if (counter) *counter = nullptr;
     return PDH_NO_DATA;
 }
+MGB_PDH_EXPORT PDH_STATUS WINAPI PdhEnumObjectItemsW(
+    LPCWSTR, LPCWSTR, LPCWSTR,
+    LPWSTR, LPDWORD counterChars,
+    LPWSTR, LPDWORD instanceChars,
+    DWORD, DWORD)
+{
+    if (counterChars) *counterChars = 0;
+    if (instanceChars) *instanceChars = 0;
+    return PDH_NO_DATA;
+}
+
+MGB_PDH_EXPORT PDH_STATUS WINAPI PdhEnumObjectItemsA(
+    LPCSTR, LPCSTR, LPCSTR,
+    LPSTR, LPDWORD counterChars,
+    LPSTR, LPDWORD instanceChars,
+    DWORD, DWORD)
+{
+    if (counterChars) *counterChars = 0;
+    if (instanceChars) *instanceChars = 0;
+    return PDH_NO_DATA;
+}
+
 MGB_PDH_EXPORT PDH_STATUS WINAPI PdhCollectQueryData(PDH_HQUERY) { return PDH_NO_DATA; }
 MGB_PDH_EXPORT PDH_STATUS WINAPI PdhCollectQueryDataEx(PDH_HQUERY, DWORD, HANDLE) { return PDH_NO_DATA; }
 

@@ -506,8 +506,13 @@ $manifestText = [regex]::Replace($manifestText, '(<Identity\b[^>]*\bVersion=")\d
 Write-Host "App package version: $appVersion"
 
 Write-Host "Copying launcher-owned runtime files..."
-Copy-Item (Join-Path $nativeCompatBuildDir "BanditVaultPdhShim.dll") (Join-Path $pkg "runtime\native-compat\BanditVaultPdhShim.dll") -Force
-Write-Host "Packaged uniquely named PDH compatibility shim; Windows Ole32.dll and Pdh.dll remain untouched."
+$nativeCompatPackageDir = Join-Path $pkg "runtime\native-compat"
+New-Item -ItemType Directory -Force -Path $nativeCompatPackageDir | Out-Null
+# Keep the build artifact uniquely named, but package the PDH-only shim under
+# the API name JNA/OSHI requests. It is loaded explicitly from this private
+# package directory; it is never added to PATH or the JVM native search path.
+Copy-Item (Join-Path $nativeCompatBuildDir "BanditVaultPdhShim.dll") (Join-Path $nativeCompatPackageDir "Pdh.dll") -Force
+Write-Host "Packaged private PDH compatibility module at runtime\native-compat\Pdh.dll; no custom Ole32.dll is shipped."
 $versionCatalogSource = Join-Path $root $ProjectConfig.VersionCatalog
 if (-not (Test-Path $versionCatalogSource)) {
     throw "Version catalog not found at $versionCatalogSource"

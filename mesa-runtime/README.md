@@ -2,6 +2,8 @@
 
 Bundled Mesa UWP runtime files for local builds live in this folder.
 
+**Runtime version: Mesa 26.3.1.** `scripts/setup.ps1` downloads the x64 DLLs from the pinned upstream revision in [veroxsity/JavaUWP](https://github.com/veroxsity/JavaUWP), without compiling Mesa in this repository. To refresh them manually, run `scripts\\download-mesa-runtime.ps1`.
+
 Required. `Test-MesaRuntimeDir` rejects any folder missing one of these, so `build.ps1` cannot resolve a Mesa runtime without them:
 
 - `opengl32.dll`

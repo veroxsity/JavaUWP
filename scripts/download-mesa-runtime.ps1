@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-# Pin the upstream commit that explicitly records Mesa 26.3.1.
+# Pin the upstream revision containing the Mesa 26.3.1 UWP runtime.
 $Repository = "veroxsity/JavaUWP"
 $Ref = "9de9e4f0822fe865f1ff6184bbf5ba3455d0452b"
 $RequiredFiles = @(
@@ -20,37 +20,39 @@ $RequiredFiles = @(
 
 $headers = @{
     "User-Agent" = "JavaUWP-Update-MesaRuntime"
-    "Accept" = "application/vnd.github+json"
 }
 
-$commit = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$Repository/commits/$Ref"
-$treeSha = [string]$commit.commit.tree.sha
-if (-not $treeSha) { throw "Could not resolve the pinned Mesa 26.3.1 source tree." }
-
-$tree = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$Repository/git/trees/$treeSha?recursive=1"
-if ($tree.truncated) { throw "Upstream Mesa source tree response was truncated." }
-
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+
 foreach ($name in $RequiredFiles) {
     $relativePath = "mesa-runtime/$name"
-    $entry = $tree.tree | Where-Object { $_.path -eq $relativePath -and $_.type -eq "blob" } | Select-Object -First 1
-    if (-not $entry) { throw "Pinned Mesa 26.3.1 runtime is missing $relativePath." }
-
     $url = "https://raw.githubusercontent.com/$Repository/$Ref/$relativePath"
     $output = Join-Path $Destination $name
     $temporary = "$output.download"
+
     try {
+        Write-Host "Downloading Mesa 26.3.1: $name"
         Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri $url -OutFile $temporary -TimeoutSec 180
-        if (-not (Test-Path -LiteralPath $temporary -PathType Leaf) -or (Get-Item -LiteralPath $temporary).Length -le 0) {
+
+        if (-not (Test-Path -LiteralPath $temporary -PathType Leaf) -or
+            (Get-Item -LiteralPath $temporary).Length -le 0) {
             throw "Downloaded Mesa runtime file is empty: $name"
         }
+
         if (Test-Path -LiteralPath $output) {
-            [IO.File]::Replace($temporary, $output, "$output.previous")
-            Remove-Item -LiteralPath "$output.previous" -Force
+            $backup = "$output.previous"
+            if (Test-Path -LiteralPath $backup) {
+                Remove-Item -LiteralPath $backup -Force
+            }
+            [IO.File]::Replace($temporary, $output, $backup)
+            Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
         } else {
             [IO.File]::Move($temporary, $output)
         }
-        Write-Host "Mesa 26.3.1: $name"
+
+        Write-Host "Mesa 26.3.1 ready: $name"
+    } catch {
+        throw "Failed to download $relativePath from pinned upstream revision $Ref. $($_.Exception.Message)"
     } finally {
         Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
     }

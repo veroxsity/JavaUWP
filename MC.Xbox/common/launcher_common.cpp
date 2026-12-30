@@ -86,6 +86,71 @@ std::wstring GetLocalStateDir() {
     return result;
 }
 
+std::wstring GetAppDataDir() {
+    const std::wstring legacy = GetLocalStateDir();
+    const std::wstring preferred = L"D:\\DevelopmentFiles\\BanditLauncher";
+    if (legacy.empty()) return preferred;
+    if (_wcsicmp(legacy.c_str(), preferred.c_str()) == 0) return legacy;
+
+    if (!EnsureDirectoryTree(preferred)) {
+        WriteLogF(L"DevelopmentFiles unavailable; using LocalState: %s", legacy.c_str());
+        return legacy;
+    }
+
+    const std::wstring probe = preferred + L"\\.bandit_write_test";
+    const char probeData[] = "BanditVault storage access test";
+    if (!WriteAllBytes(probe, probeData, sizeof(probeData) - 1)) {
+        WriteLogF(L"DevelopmentFiles write test failed err=%lu; using LocalState", GetLastError());
+        return legacy;
+    }
+    DeleteFileW(probe.c_str());
+
+    const std::wstring marker = preferred + L"\\.localstate_migration_complete";
+    if (GetFileAttributesW(marker.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        WriteLogF(L"Migrating app data from LocalState to %s", preferred.c_str());
+        if (!CopyDirectoryTree(legacy, preferred)) {
+            WriteLog(L"LocalState migration incomplete; keeping LocalState as active storage");
+            return legacy;
+        }
+        if (!WriteTextFile(marker, L"version=1\n")) {
+            WriteLog(L"Could not write migration marker; keeping LocalState as active storage");
+            return legacy;
+        }
+        WriteLog(L"LocalState migration completed; original data was preserved");
+    }
+
+    return preferred;
+}
+
+bool ReadStorageStats(const std::wstring& path, unsigned long long& appBytes,
+    unsigned long long& freeBytes, unsigned long long& totalBytes) {
+    appBytes = freeBytes = totalBytes = 0;
+    ULARGE_INTEGER available = {}, total = {}, free = {};
+    if (path.empty() || !GetDiskFreeSpaceExW(path.c_str(), &available, &total, &free)) return false;
+    freeBytes = available.QuadPart;
+    totalBytes = total.QuadPart;
+
+    std::vector<std::wstring> pending(1, path);
+    while (!pending.empty()) {
+        const std::wstring dir = pending.back();
+        pending.pop_back();
+        WIN32_FIND_DATAW item = {};
+        HANDLE find = FindFirstFileW((dir + L"\\*").c_str(), &item);
+        if (find == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (!wcscmp(item.cFileName, L".") || !wcscmp(item.cFileName, L"..")) continue;
+            if (item.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if (!(item.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                    pending.push_back(dir + L"\\" + item.cFileName);
+            } else {
+                appBytes += (static_cast<unsigned long long>(item.nFileSizeHigh) << 32) | item.nFileSizeLow;
+            }
+        } while (FindNextFileW(find, &item));
+        FindClose(find);
+    }
+    return true;
+}
+
 std::wstring GetEnvVarString(const wchar_t* name) {
     if (!name || !*name) return std::wstring();
 

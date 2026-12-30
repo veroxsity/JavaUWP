@@ -1561,7 +1561,9 @@ static std::wstring CleanMarkdown(const std::wstring& in,
     return out;
 }
 
-static void FetchProjectDetail(const std::wstring& idOrSlug, std::wstring& body, std::wstring& meta, std::vector<std::pair<UINT32, UINT32>>& bold, std::vector<std::pair<UINT32, UINT32>>& head) {
+static void FetchProjectDetail(const std::wstring& idOrSlug, const std::wstring& runtimeRoot,
+    std::wstring& body, std::wstring& meta, std::vector<std::pair<UINT32, UINT32>>& bold,
+    std::vector<std::pair<UINT32, UINT32>>& head, std::vector<std::wstring>& galleryPaths) {
     using namespace winrt::Windows::Data::Json;
     const std::wstring url = L"https://api.modrinth.com/v2/project/" + a2w(FormUrlEncode(w2a(idOrSlug)).c_str());
     const HttpResult response = HttpGetString(url.c_str());
@@ -1581,6 +1583,28 @@ static void FetchProjectDetail(const std::wstring& idOrSlug, std::wstring& body,
         meta = cats;
         if (!meta.empty()) meta += L"  -  ";
         meta += TrFormat(L"{0} downloads", { std::to_wstring(downloads) });
+
+        // Modrinth project details expose gallery entries as { url, featured, title }.
+        // Download a small bounded set to the per-project cache; missing images are non-fatal.
+        if (root.HasKey(L"gallery") && root.GetNamedValue(L"gallery").ValueType() == JsonValueType::Array) {
+            const JsonArray gallery = root.GetNamedArray(L"gallery");
+            const std::wstring galleryDir = runtimeRoot + L"\\mod-gallery";
+            EnsureDirectoryTree(galleryDir);
+            for (uint32_t i = 0; i < gallery.Size() && galleryPaths.size() < 8; ++i) {
+                if (gallery.GetAt(i).ValueType() != JsonValueType::Object) continue;
+                const JsonObject entry = gallery.GetAt(i).GetObject();
+                const std::wstring imageUrl = JsonStringOrEmpty(entry, L"url");
+                if (imageUrl.empty()) continue;
+                const std::wstring imagePath = galleryDir + L"\\" + SafeFileName(idOrSlug) +
+                    L"-" + std::to_wstring(i) + L".img";
+                if (GetFileAttributesW(imagePath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+                    if (!DownloadUrlToFile(imageUrl, imagePath, nullptr)) continue;
+                }
+                if (GetFileAttributesW(imagePath.c_str()) != INVALID_FILE_ATTRIBUTES)
+                    galleryPaths.push_back(imagePath);
+            }
+        }
+
         std::wstring raw = JsonStringOrEmpty(root, L"body");
         if (raw.empty()) raw = JsonStringOrEmpty(root, L"description");
         if (raw.size() > 6000) raw.resize(6000);
@@ -1602,17 +1626,19 @@ static std::wstring g_detailBody;
 static std::wstring g_detailMeta;
 static std::vector<std::pair<UINT32, UINT32>> g_detailBold;
 static std::vector<std::pair<UINT32, UINT32>> g_detailHead;
-static unsigned StartDetailFetch(const ModCard& card) {
+static std::vector<std::wstring> g_detailGalleryPaths;
+static unsigned StartDetailFetch(const ModCard& card, const std::wstring& runtimeRoot) {
     const unsigned id = ++g_detailReqId;
     const std::wstring idOrSlug = !card.projectId.empty() ? card.projectId : card.slug;
     const ModSource source = card.source;
-    std::thread([id, idOrSlug, source]() {
+    std::thread([id, idOrSlug, source, runtimeRoot]() {
         std::wstring body, meta;
         std::vector<std::pair<UINT32, UINT32>> bold, head;
+        std::vector<std::wstring> galleryPaths;
         if (source == ModSource::CurseForge) {
             curseforge::FetchDetail(idOrSlug, body, meta, bold, head);
         } else {
-            FetchProjectDetail(idOrSlug, body, meta, bold, head);
+            FetchProjectDetail(idOrSlug, runtimeRoot, body, meta, bold, head, galleryPaths);
         }
         std::lock_guard<std::mutex> lk(g_detailMutex);
         if (id == g_detailReqId.load()) {
@@ -1620,6 +1646,7 @@ static unsigned StartDetailFetch(const ModCard& card) {
             g_detailMeta = meta;
             g_detailBold = bold;
             g_detailHead = head;
+            g_detailGalleryPaths = std::move(galleryPaths);
             g_detailReadyId = id;
         }
     }).detach();
@@ -2985,6 +3012,7 @@ void ShowModsPage(
                     state.modsDetailBody = g_detailBody;
                     state.modsDetailBold = g_detailBold;
                     state.modsDetailHead = g_detailHead;
+                    state.modsDetailGalleryPaths = g_detailGalleryPaths;
                     state.modsDetailMeta = g_detailMeta;
                     state.modsDetailLoading = false;
                 }
@@ -3268,9 +3296,10 @@ void ShowModsPage(
                     state.modsDetailBody.clear();
                     state.modsDetailBold.clear();
                     state.modsDetailHead.clear();
+                    state.modsDetailGalleryPaths.clear();
                     state.modsDetailMeta.clear();
                     state.modsDetailLoading = true;
-                    state.modsDetailReqId = StartDetailFetch(selected);
+                    state.modsDetailReqId = StartDetailFetch(selected, runtimeRoot);
                     state.modsVersionOptions.clear();
                     state.modsSelectedVersion = 0;
                     state.modsVersionsLoading = (selected.kind == ContentKind::Mod);

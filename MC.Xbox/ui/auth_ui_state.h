@@ -30,6 +30,10 @@ struct AuthUiState {
     bool showDeviceCode = true;
     bool showMainMenu = false;
     bool demoMode = false;
+    unsigned long long storageAppBytes = 0;
+    unsigned long long storageFreeBytes = 0;
+    unsigned long long storageTotalBytes = 0;
+    bool storageStatsAvailable = false;
     bool showRemoteFiles = false;
     bool showModsPage = false;
     int selectedMenuIndex = 0;

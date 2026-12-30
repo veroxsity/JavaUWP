@@ -1060,6 +1060,35 @@ private:
             versionRowBottom = versionRow.bottom;
         }
 
+        if (!state.modsDetailGalleryPaths.empty()) {
+            const float galleryTop = versionRowBottom + 48.0f;
+            DrawText(Tr(L"SCREENSHOTS"), overlineFormat_.Get(),
+                D2D1::RectF(L_, galleryTop, R_, galleryTop + 26.0f), muted_);
+            const float thumbW = 176.0f;
+            const float thumbH = 94.0f;
+            const float gap = 14.0f;
+            const float galleryY = galleryTop + 32.0f;
+            const float galleryRight = R_;
+            d2dContext_->PushAxisAlignedClip(D2D1::RectF(L_, galleryY, galleryRight, galleryY + thumbH),
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            for (size_t i = 0; i < state.modsDetailGalleryPaths.size(); ++i) {
+                const float x = L_ + static_cast<float>(i) * (thumbW + gap);
+                if (x >= galleryRight) break;
+                const D2D1_RECT_F thumb = D2D1::RectF(x, galleryY, x + thumbW, galleryY + thumbH);
+                FillRound(thumb, surface_, 10.0f);
+                ComPtr<ID2D1Bitmap1> bitmap = GetCachedBitmap(state.modsDetailGalleryPaths[i]);
+                if (bitmap) {
+                    d2dContext_->DrawBitmap(bitmap.Get(), &thumb, 1.0f,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+                } else {
+                    DrawIcon(L"\uE8B9", thumb, muted_, true);
+                }
+                StrokeRound(thumb, line_, 10.0f, 1.0f);
+            }
+            d2dContext_->PopAxisAlignedClip();
+            versionRowBottom = galleryY + thumbH;
+        }
+
         const float bodyTop = CompatBannerBottom(state, L_, R_, versionRowBottom) + 16.0f;
         const D2D1_RECT_F bodyRect = D2D1::RectF(L_, bodyTop, R_, B_);
         FillRound(bodyRect, surface_, 16.0f);

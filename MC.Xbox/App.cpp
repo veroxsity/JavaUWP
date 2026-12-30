@@ -425,7 +425,7 @@ public:
         g_setWindowCalled = true;
         g_authWindow = window;
         if (g_logDir.empty()) {
-            std::wstring localDir = GetLocalStateDir();
+            std::wstring localDir = GetAppDataDir();
             if (localDir.empty()) localDir = GetExecutableDir();
             g_logDir = LogsCurrentDir(localDir);
         }
@@ -501,7 +501,7 @@ public:
     HRESULT STDMETHODCALLTYPE Run() override
     {
         const std::wstring packageDir = GetExecutableDir();
-        std::wstring exeDir = GetLocalStateDir();
+        std::wstring exeDir = GetAppDataDir();
         if (exeDir.empty()) {
             exeDir = packageDir;
         }

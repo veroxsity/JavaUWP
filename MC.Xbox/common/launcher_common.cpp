@@ -89,8 +89,7 @@ std::wstring GetLocalStateDir() {
 std::wstring GetAppDataDir() {
     const std::wstring legacy = GetLocalStateDir();
     const std::wstring preferred = L"D:\\DevelopmentFiles\\BanditLauncher";
-    if (legacy.empty()) return preferred;
-    if (_wcsicmp(legacy.c_str(), preferred.c_str()) == 0) return legacy;
+    if (!legacy.empty() && _wcsicmp(legacy.c_str(), preferred.c_str()) == 0) return legacy;
 
     if (!EnsureDirectoryTree(preferred)) {
         WriteLogF(L"DevelopmentFiles unavailable; using LocalState: %s", legacy.c_str());
@@ -106,7 +105,7 @@ std::wstring GetAppDataDir() {
     DeleteFileW(probe.c_str());
 
     const std::wstring marker = preferred + L"\\.localstate_migration_complete";
-    if (GetFileAttributesW(marker.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    if (!legacy.empty() && GetFileAttributesW(marker.c_str()) == INVALID_FILE_ATTRIBUTES) {
         WriteLogF(L"Migrating app data from LocalState to %s", preferred.c_str());
         if (!CopyDirectoryTree(legacy, preferred)) {
             WriteLog(L"LocalState migration incomplete; keeping LocalState as active storage");
@@ -574,7 +573,7 @@ bool VerboseLoggingEnabled() {
     // read once, drop a verbose_logging file in localstate or set MC_VERBOSE_LOGGING=1 to re-enable loader debug logging
     static const bool enabled = [] {
         if (GetEnvVarString(L"MC_VERBOSE_LOGGING") == L"1") return true;
-        const std::wstring localDir = GetLocalStateDir();
+        const std::wstring localDir = GetAppDataDir();
         if (localDir.empty()) return false;
         const std::wstring marker = localDir + L"\\verbose_logging";
         return GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;

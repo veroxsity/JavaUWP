@@ -835,6 +835,7 @@ MainMenuAction ShowMainMenu(ICoreWindow* window, const LaunchAuthConfig& authCon
     state.showDeviceCode = false;
     state.showMainMenu = true;
     state.demoMode = authConfig.demoMode;
+    state.storageStatsAvailable = ReadStorageStats(runtimeRoot, state.storageAppBytes, state.storageFreeBytes, state.storageTotalBytes);
     state.status = authConfig.demoMode
         ? Tr(L"Microsoft account signed in - Minecraft Demo")
         : TrFormat(L"Signed in as {0}", { a2w(authConfig.username.c_str()) });

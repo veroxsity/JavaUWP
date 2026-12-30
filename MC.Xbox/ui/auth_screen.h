@@ -490,6 +490,25 @@ private:
             y += h + (play ? 14.0f : 4.0f);
         }
         mainMenuRectCount_ = kMainMenuItems;
+
+        if (state.storageStatsAvailable) {
+            const double gb = 1024.0 * 1024.0 * 1024.0;
+            const float usedRatio = state.storageTotalBytes
+                ? static_cast<float>(1.0 - (static_cast<double>(state.storageFreeBytes) / state.storageTotalBytes))
+                : 0.0f;
+            const float barLeft = L_;
+            const float barRight = menuRight;
+            const float barTop = height_ - 48.0f;
+            const float barBottom = barTop + 9.0f;
+            FillRound(D2D1::RectF(barLeft, barTop, barRight, barBottom), MakeBrush(pal_.text, 0.14f), 5.0f);
+            FillRound(D2D1::RectF(barLeft, barTop, barLeft + (barRight - barLeft) * (std::max)(0.0f, (std::min)(1.0f, usedRatio)), barBottom), accent_, 5.0f);
+            wchar_t storageText[192] = {};
+            swprintf_s(storageText, L"App data: %.2f GB  |  Free: %.2f GB of %.2f GB",
+                static_cast<double>(state.storageAppBytes) / gb,
+                static_cast<double>(state.storageFreeBytes) / gb,
+                static_cast<double>(state.storageTotalBytes) / gb);
+            DrawText(storageText, smallFormat_.Get(), D2D1::RectF(barLeft, barTop - 24.0f, barRight, barTop - 2.0f), muted_);
+        }
     }
 
     void DrawProgress(const AuthUiState& state) {

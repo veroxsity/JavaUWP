@@ -29,7 +29,7 @@ using namespace ABI::Windows::UI::Core;
 extern ComPtr<ICoreWindow> g_authWindow;
 
 static std::wstring GraphicsBackendConfigPath() {
-    return GetLocalStateDir() + L"\\graphics_backend.txt";
+    return GetAppDataDir() + L"\\graphics_backend.txt";
 }
 
 static bool ReadVulkanGraphicsBackend() {

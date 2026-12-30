@@ -54,6 +54,7 @@ struct AuthUiState {
     std::wstring modsDetailMeta;
     std::vector<std::pair<UINT32, UINT32>> modsDetailBold;
     std::vector<std::pair<UINT32, UINT32>> modsDetailHead;
+    std::vector<std::wstring> modsDetailGalleryPaths;
     bool modsDetailLoading = false;
     std::vector<ModVersionOption> modsVersionOptions;
     int modsSelectedVersion = 0;

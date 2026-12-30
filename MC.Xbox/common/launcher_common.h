@@ -11,6 +11,8 @@ extern std::wstring g_logDir;
 
 std::wstring GetExecutableDir();
 std::wstring GetLocalStateDir();
+std::wstring GetAppDataDir();
+bool ReadStorageStats(const std::wstring& path, unsigned long long& appBytes, unsigned long long& freeBytes, unsigned long long& totalBytes);
 std::wstring GetEnvVarString(const wchar_t* name);
 void WriteLog(const wchar_t* msg);
 void WriteLogF(const wchar_t* fmt, ...);
